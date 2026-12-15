@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>러닝 페이스 계산기 | 마라톤 완주 시간·기록 환산 - TRACK</title>
+<meta name="description" content="러닝 페이스 계산기. 거리와 시간으로 1km 페이스를 계산하고, 마라톤·하프 목표 완주 시간의 구간 기록표, 5K 기록으로 풀코스 예상 기록 환산, 트레드밀 속도 변환까지 한 번에 확인하세요.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="러닝 페이스 계산기 | 마라톤 완주 시간·기록 환산">
+<meta property="og:description" content="페이스, 완주 시간, 기록 환산, 트레드밀 속도를 한 곳에서 계산해요.">
+<meta property="og:locale" content="ko_KR">
+<meta name="theme-color" content="#101216">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: single column, max 560px. Tab-switched calculators, each with one big result number and a supporting table. */
+:root{
+  --bg:#101216; --surface:#191C21; --surface-2:#21252B; --line:#2B3037;
+  --fg:#F1F3EE; --muted:#9298A0; --faint:#6B7179;
+  --brand:#C6FF00; --ink:#14161A;
+  --num:"Space Grotesk","Noto Sans KR",system-ui,sans-serif;
+  --kr:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--kr);line-height:1.65;word-break:keep-all;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:none}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
+.n{font-family:var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+
+.wrap{max-width:560px;margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:0 40px}
+
+header{padding-block:22px 18px}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:26px}
+.logo{font-family:var(--num);font-weight:700;font-size:17px;letter-spacing:.06em;text-decoration:none;color:var(--fg)}
+.logo b{color:var(--brand)}
+.brand a.cta{font-size:12.5px;font-weight:700;color:var(--brand);border:1px solid var(--brand);padding:4px 12px;border-radius:99px;text-decoration:none;white-space:nowrap}
+h1{font-size:clamp(28px,7vw,40px);line-height:1.18;font-weight:900;letter-spacing:-.035em;margin:0 0 10px;text-wrap:balance}
+h1 mark{background:var(--brand);color:var(--ink);padding:0 .1em;border-radius:.08em}
+.lede{color:var(--muted);font-size:14.5px;margin:0;max-width:34em}
+
+/* tabs */
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0 14px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;padding:8px 14px;border-radius:99px;background:var(--surface-2);color:var(--muted);font-size:13px;font-weight:700}
+.tabs button[aria-selected="true"]{background:var(--brand);color:var(--ink)}
+
+.panel{background:var(--surface);border-radius:20px;padding:18px;margin-bottom:14px}
+.panel h2{margin:0 0 3px;font-size:17px;font-weight:900;letter-spacing:-.02em}
+.panel .hint{margin:0 0 16px;font-size:12.5px;color:var(--faint)}
+
+.field{margin-bottom:13px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+.field input,.field select{width:100%;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:11px 12px}
+.field input:focus,.field select:focus{border-color:var(--brand);outline:none}
+.hms{display:flex;gap:7px;align-items:center}
+.hms input{flex:1;min-width:0;padding:11px 4px;text-align:center;font-family:var(--num);font-variant-numeric:tabular-nums}
+.hms em{font-style:normal;color:var(--faint);font-size:11.5px;flex:none}
+.two{display:flex;flex-direction:column;gap:0}
+.two>*{min-width:0}
+@media(min-width:520px){.two{flex-direction:row;gap:12px}.two>*{flex:1}}
+
+/* result */
+.out{background:var(--surface-2);border-radius:16px;padding:16px;margin-top:4px}
+.big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.big b{font-family:var(--num);font-size:clamp(34px,10vw,46px);font-weight:700;line-height:1;color:var(--brand)}
+.big span{font-size:13px;color:var(--muted)}
+.sideby{display:flex;gap:18px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.sideby div b{display:block;font-family:var(--num);font-size:17px;font-weight:700}
+.sideby div span{font-size:11px;color:var(--muted)}
+.warn{color:#FFB340;font-size:12.5px;margin-top:10px}
+
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:14px}
+th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line)}
+th{font-size:11px;color:var(--muted);font-weight:500;text-transform:none}
+td.v{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:700;text-align:right}
+td.lab{color:var(--muted)}
+tbody tr:last-child td{border-bottom:none}
+.scroller{overflow-x:auto}
+
+.copy{margin-top:14px;width:100%;background:var(--surface-2);color:var(--fg);font-weight:700;font-size:13.5px;padding:11px;border-radius:11px}
+.copy:hover{background:var(--line)}
+
+.note{font-size:12.5px;color:var(--faint);margin:10px 0 0;line-height:1.6}
+
+/* guide text for search landing */
+.guide{margin-top:34px}
+.guide h2{font-size:19px;font-weight:900;letter-spacing:-.02em;margin:0 0 8px}
+.guide h3{font-size:14.5px;font-weight:700;margin:20px 0 5px}
+.guide p{font-size:14px;color:var(--muted);margin:0 0 10px}
+.guide ul{margin:0 0 10px;padding-left:19px;font-size:14px;color:var(--muted)}
+.guide li{margin-bottom:4px}
+
+.foot{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);font-size:12.5px;color:var(--faint);line-height:1.7}
+.foot a{color:var(--brand)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand">
+    <span class="logo">TRACK<b>.</b></span>
+    <a class="cta" href="https://tally.so/r/2jA6jb" target="_blank" rel="noopener">앱 사전예약</a>
+  </div>
+  <h1>러닝 <mark>계산기</mark></h1>
+  <p class="lede">페이스, 완주 시간, 기록 환산, 트레드밀 속도까지 한 곳에서 계산해요. 5K부터 풀코스까지요.</p>
+</header>
+
+<div class="tabs" role="tablist" id="tabs"></div>
+<div id="panels"></div>
+
+<section class="guide">
+  <h2>러닝 계산, 이렇게 쓰세요</h2>
+  <p>네 가지 계산기는 쓰는 상황이 달라요. 어떤 걸 열어야 할지 헷갈릴 때 참고하세요.</p>
+
+  <h3>페이스 계산기</h3>
+  <p>이미 달린 기록을 넣어 내 페이스를 확인할 때 써요. 1km를 몇 분 몇 초에 달렸는지와 시속이 같이 나와요. 같은 페이스로 다른 거리를 달리면 얼마가 걸리는지도 보여줘요.</p>
+
+  <h3>완주 시간 계산기</h3>
+  <p>목표가 정해졌을 때 써요. "풀코스 서브4"처럼 목표 시간을 넣으면 1km를 몇 분에 달려야 하는지, 구간마다 몇 시 몇 분에 지나가야 하는지 표로 나와요. 대회 당일 손목에 적어갈 숫자예요.</p>
+
+  <h3>기록 환산</h3>
+  <p>5K 기록으로 하프나 풀코스를 예상할 때 써요. 리겔(Riegel) 공식을 쓰는데, 거리가 멀어질수록 페이스가 느려지는 걸 반영해요. 다만 공식은 비슷한 수준의 훈련량을 가정하니, 장거리 훈련을 안 했다면 예상보다 느려져요.</p>
+
+  <h3>트레드밀 속도 변환</h3>
+  <p>러닝머신 속도판은 시속(km/h)인데 러너는 페이스로 생각해요. 그 사이를 바꿔주는 계산이에요. 실내는 바람 저항이 없어서 야외보다 체감이 조금 쉬운 편이에요.</p>
+
+  <h3>자주 쓰는 기준</h3>
+  <ul>
+    <li>풀코스 서브4 = 5:41/km</li>
+    <li>풀코스 서브3 = 4:16/km</li>
+    <li>하프 서브2 = 5:41/km</li>
+    <li>10K 50분 = 5:00/km</li>
+    <li>5K 25분 = 5:00/km</li>
+  </ul>
+</section>
+
+<p class="foot">
+  계산 결과는 참고용이에요. 실제 기록은 코스 고저, 날씨, 컨디션에 따라 달라져요.<br>
+  러닝 기록을 모아서 쉬운 한국어로 보여주는 앱 TRACK을 만들고 있어요.
+  <a href="https://tally.so/r/2jA6jb" target="_blank" rel="noopener">사전예약하면 프리미엄 1년 무료</a>
+</p>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+var D={ "5K":5, "10K":10, "하프":21.0975, "풀코스":42.195 };
+var DLAB={ "5K":"5km", "10K":"10km", "하프":"21.1km", "풀코스":"42.195km" };
+
+/* ---------- helpers ---------- */
+function p2(n){return (n<10?"0":"")+n}
+function hms(sec){
+  sec=Math.round(sec);
+  var h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), s=sec%60;
+  return h>0 ? h+":"+p2(m)+":"+p2(s) : m+":"+p2(s);
+}
+function pace(sec){
+  if(!isFinite(sec)||sec<=0)return "-";
+  var m=Math.floor(sec/60), s=Math.round(sec%60);
+  if(s===60){m++;s=0}
+  return m+":"+p2(s);
+}
+function num(id){var el=document.getElementById(id);return el?parseFloat(el.value)||0:0}
+function int(id){var el=document.getElementById(id);return el?parseInt(el.value,10)||0:0}
+function val(id){var el=document.getElementById(id);return el?el.value:""}
+function secOf(a,b,c){return int(a)*3600+int(b)*60+int(c)}
+function set(id,html){var el=document.getElementById(id);if(el)el.innerHTML=html}
+/* Riegel: T2 = T1 * (D2/D1)^1.06 */
+function riegel(t1,d1,d2){return t1*Math.pow(d2/d1,1.06)}
+
+/* ---------- tab 1: pace ---------- */
+function pacePanel(){
+  return '<div class="panel">'+
+  '<h2>페이스 계산기</h2><p class="hint">달린 거리와 시간을 넣으면 1km 페이스가 나와요.</p>'+
+  '<div class="two">'+
+    '<div class="field"><label for="p_km">거리 (km)</label><input id="p_km" type="number" step="0.01" min="0.1" inputmode="decimal" value="10"></div>'+
+    '<div class="field"><label for="p_h">걸린 시간</label><div class="hms">'+
+      '<input id="p_h" type="number" min="0" max="23" inputmode="numeric" value="0" aria-label="시"><em>시</em>'+
+      '<input id="p_m" type="number" min="0" max="59" inputmode="numeric" value="50" aria-label="분"><em>분</em>'+
+      '<input id="p_s" type="number" min="0" max="59" inputmode="numeric" value="0" aria-label="초"><em>초</em>'+
+    '</div></div>'+
+  '</div>'+
+  '<div class="out" id="p_out"></div>'+
+  '<button class="copy" type="button" data-copy="p_out">결과 복사</button>'+
+  '</div>';
+}
+function paceCalc(){
+  var km=num("p_km"), sec=secOf("p_h","p_m","p_s");
+  if(!(km>0)||!(sec>0)){
+    set("p_out",'<p class="note">거리와 시간을 넣어주세요.</p>');return;
+  }
+  var ps=sec/km, kph=km/(sec/3600);
+  var warn = ps<120 ? '<p class="warn">페이스가 2:00/km보다 빨라요. 입력값을 확인해 주세요.</p>' : '';
+  var rows=Object.keys(D).map(function(k){
+    return '<tr><td class="lab">'+k+' ('+DLAB[k]+')</td><td class="v">'+hms(ps*D[k])+'</td></tr>';
+  }).join("");
+  set("p_out",
+    '<div class="big"><b>'+pace(ps)+'</b><span>분/km</span></div>'+
+    '<div class="sideby">'+
+      '<div><b>'+kph.toFixed(2)+'</b><span>시속 km/h</span></div>'+
+      '<div><b>'+hms(sec)+'</b><span>총 시간</span></div>'+
+      '<div><b>'+km.toFixed(2)+'</b><span>거리 km</span></div>'+
+    '</div>'+warn+
+    '<table><thead><tr><th>이 페이스로 달리면</th><th style="text-align:right">예상 시간</th></tr></thead><tbody>'+rows+'</tbody></table>');
+}
+
+/* ---------- tab 2: finish time -> splits ---------- */
+function splitPanel(){
+  var opts=Object.keys(D).map(function(k){return '<option value="'+k+'"'+(k==="풀코스"?" selected":"")+'>'+k+'</option>'}).join("");
+  return '<div class="panel">'+
+  '<h2>완주 시간 계산기</h2><p class="hint">목표 완주 시간을 넣으면 구간별 통과 시간이 나와요.</p>'+
+  '<div class="field"><label for="s_dist">거리</label><select id="s_dist">'+opts+'<option value="custom">직접 입력</option></select></div>'+
+  '<div class="field" id="s_customWrap" hidden><label for="s_custom">거리 직접 입력 (km)</label><input id="s_custom" type="number" step="0.01" min="0.1" inputmode="decimal" value="30"></div>'+
+  '<div class="field"><label for="s_h">목표 완주 시간</label><div class="hms">'+
+    '<input id="s_h" type="number" min="0" max="23" inputmode="numeric" value="4" aria-label="시"><em>시</em>'+
+    '<input id="s_m" type="number" min="0" max="59" inputmode="numeric" value="0" aria-label="분"><em>분</em>'+
+    '<input id="s_s" type="number" min="0" max="59" inputmode="numeric" value="0" aria-label="초"><em>초</em>'+
+  '</div></div>'+
+  '<div class="out" id="s_out"></div>'+
+  '<button class="copy" type="button" data-copy="s_out">구간 기록표 복사</button>'+
+  '</div>';
+}
+function splitCalc(){
+  var pick=val("s_dist");
+  var km = pick==="custom" ? num("s_custom") : D[pick];
+  var sec=secOf("s_h","s_m","s_s");
+  var cw=document.getElementById("s_customWrap");
+  if(cw)cw.hidden = pick!=="custom";
+  if(!(km>0)||!(sec>0)){set("s_out",'<p class="note">거리와 목표 시간을 넣어주세요.</p>');return}
+  var ps=sec/km;
+  var warn = ps<120 ? '<p class="warn">1km를 2분 안에 달리는 페이스예요. 목표 시간을 확인해 주세요.</p>' : '';
+
+  var step = km<=12 ? 1 : 5;
+  var rows="", k=step;
+  while(k<km){
+    rows+='<tr><td class="lab">'+k+'km</td><td class="v">'+hms(ps*k)+'</td></tr>';
+    k+=step;
+  }
+  rows+='<tr><td class="lab">'+(pick==="custom"?km+"km":DLAB[pick])+' 완주</td><td class="v">'+hms(sec)+'</td></tr>';
+
+  set("s_out",
+    '<div class="big"><b>'+pace(ps)+'</b><span>분/km 로 달려야 해요</span></div>'+
+    '<div class="sideby">'+
+      '<div><b>'+(km/(sec/3600)).toFixed(2)+'</b><span>시속 km/h</span></div>'+
+      '<div><b>'+hms(sec/2)+'</b><span>절반 지점 ('+(km/2).toFixed(1)+'km)</span></div>'+
+      '<div><b>'+hms(sec)+'</b><span>완주 목표</span></div>'+
+    '</div>'+warn+
+    '<div class="scroller"><table><thead><tr><th>지점</th><th style="text-align:right">통과 시간</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<p class="note">같은 페이스로 꾸준히 달린다고 가정한 표예요. 실제로는 후반이 느려지니 전반을 조금 여유 있게 잡는 편이 좋아요.</p>');
+}
+
+/* ---------- tab 3: equivalent ---------- */
+function eqPanel(){
+  var opts=Object.keys(D).map(function(k){return '<option value="'+k+'"'+(k==="10K"?" selected":"")+'>'+k+'</option>'}).join("");
+  return '<div class="panel">'+
+  '<h2>기록 환산</h2><p class="hint">한 거리의 기록으로 다른 거리 기록을 예상해요.</p>'+
+  '<div class="field"><label for="e_dist">기준 거리</label><select id="e_dist">'+opts+'</select></div>'+
+  '<div class="field"><label for="e_h">내 기록</label><div class="hms">'+
+    '<input id="e_h" type="number" min="0" max="23" inputmode="numeric" value="0" aria-label="시"><em>시</em>'+
+    '<input id="e_m" type="number" min="0" max="59" inputmode="numeric" value="50" aria-label="분"><em>분</em>'+
+    '<input id="e_s" type="number" min="0" max="59" inputmode="numeric" value="0" aria-label="초"><em>초</em>'+
+  '</div></div>'+
+  '<div class="out" id="e_out"></div>'+
+  '<button class="copy" type="button" data-copy="e_out">환산표 복사</button>'+
+  '</div>';
+}
+function eqCalc(){
+  var base=val("e_dist"), bk=D[base], sec=secOf("e_h","e_m","e_s");
+  if(!(sec>0)){set("e_out",'<p class="note">기록을 넣어주세요.</p>');return}
+  var rows=Object.keys(D).map(function(k){
+    var t = k===base ? sec : riegel(sec,bk,D[k]);
+    var mark = k===base ? ' (입력한 기록)' : '';
+    return '<tr><td class="lab">'+k+mark+'</td><td class="v">'+hms(t)+'</td><td class="v">'+pace(t/D[k])+'</td></tr>';
+  }).join("");
+  return set("e_out",
+    '<div class="big"><b>'+pace(sec/bk)+'</b><span>분/km · '+base+' 기준</span></div>'+
+    '<div class="scroller"><table><thead><tr><th>거리</th><th style="text-align:right">예상 기록</th><th style="text-align:right">페이스</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<p class="note">리겔 공식(지수 1.06)으로 계산했어요. 그 거리에 맞는 훈련을 했다는 가정이라, 장거리 훈련이 부족하면 실제로는 더 느려져요.</p>');
+}
+
+/* ---------- tab 4: treadmill ---------- */
+function tmPanel(){
+  return '<div class="panel">'+
+  '<h2>트레드밀 속도 변환</h2><p class="hint">러닝머신 시속과 페이스를 서로 바꿔요.</p>'+
+  '<div class="field"><label for="t_kph">속도 (km/h)</label><input id="t_kph" type="number" step="0.1" min="1" max="30" inputmode="decimal" value="10"></div>'+
+  '<div class="out" id="t_out"></div>'+
+  '<div class="field" style="margin-top:16px"><label for="t_pm">반대로: 페이스로 속도 찾기</label><div class="hms">'+
+    '<input id="t_pm" type="number" min="2" max="20" inputmode="numeric" value="5" aria-label="분"><em>분</em>'+
+    '<input id="t_ps" type="number" min="0" max="59" inputmode="numeric" value="30" aria-label="초"><em>초 / km</em>'+
+  '</div></div>'+
+  '<div class="out" id="t_out2"></div>'+
+  '</div>';
+}
+function tmCalc(){
+  var kph=num("t_kph");
+  if(kph>0){
+    var ps=3600/kph;
+    set("t_out",
+      '<div class="big"><b>'+pace(ps)+'</b><span>분/km</span></div>'+
+      '<div class="sideby">'+
+        '<div><b>'+hms(ps*5)+'</b><span>5K 예상</span></div>'+
+        '<div><b>'+hms(ps*10)+'</b><span>10K 예상</span></div>'+
+        '<div><b>'+hms(ps*21.0975)+'</b><span>하프 예상</span></div>'+
+      '</div>');
+  } else set("t_out",'<p class="note">속도를 넣어주세요.</p>');
+
+  var tps=int("t_pm")*60+int("t_ps");
+  if(tps>0){
+    set("t_out2",'<div class="big"><b>'+(3600/tps).toFixed(1)+'</b><span>km/h 로 설정하세요</span></div>');
+  } else set("t_out2",'<p class="note">페이스를 넣어주세요.</p>');
+}
+
+/* ---------- shell ---------- */
+var TABS=[
+  {id:"pace",  label:"페이스",   panel:pacePanel,  calc:paceCalc},
+  {id:"split", label:"완주 시간", panel:splitPanel, calc:splitCalc},
+  {id:"eq",    label:"기록 환산", panel:eqPanel,    calc:eqCalc},
+  {id:"tm",    label:"트레드밀", panel:tmPanel,    calc:tmCalc}
+];
+var cur=0;
+
+function render(i){
+  cur=i;
+  document.getElementById("tabs").innerHTML=TABS.map(function(t,k){
+    return '<button type="button" role="tab" aria-selected="'+(k===i)+'" data-tab="'+k+'">'+t.label+'</button>'
+  }).join("");
+  document.getElementById("panels").innerHTML=TABS[i].panel();
+  TABS[i].calc();
+}
+document.addEventListener("click",function(e){
+  var t=e.target.closest("[data-tab]");
+  if(t){render(+t.getAttribute("data-tab"));return}
+  var c=e.target.closest("[data-copy]");
+  if(c){
+    var box=document.getElementById(c.getAttribute("data-copy"));
+    if(!box)return;
+    var txt=box.innerText.replace(/\n{3,}/g,"\n\n").trim();
+    try{
+      navigator.clipboard.writeText(txt).then(
+        function(){c.textContent="복사됐어요"; setTimeout(function(){c.textContent="결과 복사"},1600)},
+        function(){fallback(box,c)});
+    }catch(err){fallback(box,c)}
+  }
+});
+function fallback(box,btn){
+  var r=document.createRange();r.selectNodeContents(box);
+  var s=window.getSelection();s.removeAllRanges();s.addRange(r);
+  btn.textContent="선택했어요. 직접 복사하세요";
+}
+document.addEventListener("input",function(){TABS[cur].calc()});
+document.addEventListener("change",function(){TABS[cur].calc()});
+render(0);
+})();
+</script>
+
+</body>
+</html>
