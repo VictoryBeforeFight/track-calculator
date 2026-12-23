@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://victorybeforefight.github.io/track-calculator/sitemap.xml
