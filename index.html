@@ -65,7 +65,7 @@ h1 mark{background:var(--brand);color:var(--ink);padding:0 .1em;border-radius:.0
 
 .panel{background:var(--surface);border-radius:20px;padding:18px;margin-bottom:14px}
 .panel h2{margin:0 0 3px;font-size:17px;font-weight:900;letter-spacing:-.02em}
-.panel .hint{margin:0 0 16px;font-size:13px;color:var(--faint)}
+.panel .hint{margin:0 0 16px;font-size:13px;color:var(--muted)}
 
 .field{margin-bottom:13px}
 .field label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
@@ -73,7 +73,7 @@ h1 mark{background:var(--brand);color:var(--ink);padding:0 .1em;border-radius:.0
 .field input:focus,.field select:focus{border-color:var(--brand);outline:none}
 .hms{display:flex;gap:7px;align-items:center}
 .hms input{flex:1;min-width:0;padding:11px 4px;text-align:center;font-family:var(--num);font-variant-numeric:tabular-nums}
-.hms em{font-style:normal;color:var(--faint);font-size:13px;flex:none}
+.hms em{font-style:normal;color:var(--muted);font-size:13px;flex:none}
 .two{display:flex;flex-direction:column;gap:0}
 .two>*{min-width:0}
 @media(min-width:520px){.two{flex-direction:row;gap:12px}.two>*{flex:1}}
@@ -99,7 +99,7 @@ tbody tr:last-child td{border-bottom:none}
 .copy{margin-top:14px;width:100%;background:var(--surface-2);color:var(--fg);font-weight:700;font-size:13.5px;padding:11px;border-radius:11px}
 .copy:hover{background:var(--line)}
 
-.note{font-size:13px;color:var(--faint);margin:10px 0 0;line-height:1.6}
+.note{font-size:13px;color:var(--muted);margin:10px 0 0;line-height:1.6}
 
 /* guide text for search landing */
 .guide{margin-top:34px}
@@ -109,7 +109,7 @@ tbody tr:last-child td{border-bottom:none}
 .guide ul{margin:0 0 10px;padding-left:19px;font-size:14px;color:var(--muted)}
 .guide li{margin-bottom:4px}
 
-.foot{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--faint);line-height:1.7}
+.foot{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--muted);line-height:1.7}
 .foot a{color:var(--brand)}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
@@ -205,7 +205,7 @@ function pacePanel(){
     '</div></div>'+
   '</div>'+
   '<div class="out" id="p_out"></div>'+
-  '<button class="copy" type="button" data-copy="p_out">결과 복사</button>'+
+  '<button class="copy" type="button" data-copy="p_out" data-label="결과 복사">결과 복사</button>'+
   '</div>';
 }
 function paceCalc(){
@@ -241,7 +241,7 @@ function splitPanel(){
     '<input id="s_s" type="number" min="0" max="59" inputmode="numeric" value="0" aria-label="초"><em>초</em>'+
   '</div></div>'+
   '<div class="out" id="s_out"></div>'+
-  '<button class="copy" type="button" data-copy="s_out">구간 기록표 복사</button>'+
+  '<button class="copy" type="button" data-copy="s_out" data-label="구간 기록표 복사">구간 기록표 복사</button>'+
   '</div>';
 }
 function splitCalc(){
@@ -285,7 +285,7 @@ function eqPanel(){
     '<input id="e_s" type="number" min="0" max="59" inputmode="numeric" value="0" aria-label="초"><em>초</em>'+
   '</div></div>'+
   '<div class="out" id="e_out"></div>'+
-  '<button class="copy" type="button" data-copy="e_out">환산표 복사</button>'+
+  '<button class="copy" type="button" data-copy="e_out" data-label="환산표 복사">환산표 복사</button>'+
   '</div>';
 }
 function eqCalc(){
@@ -359,18 +359,21 @@ document.addEventListener("click",function(e){
     var box=document.getElementById(c.getAttribute("data-copy"));
     if(!box)return;
     var txt=box.innerText.replace(/\n{3,}/g,"\n\n").trim();
-    var original=c.textContent;
+    var label=c.getAttribute("data-label")||c.textContent;
+    if(c._copyTimer){clearTimeout(c._copyTimer);c._copyTimer=null}
     try{
       navigator.clipboard.writeText(txt).then(
-        function(){c.textContent="복사됐어요"; setTimeout(function(){c.textContent=original},1600)},
-        function(){fallback(box,c)});
-    }catch(err){fallback(box,c)}
+        function(){c.textContent="복사됐어요"; c._copyTimer=setTimeout(function(){c.textContent=label;c._copyTimer=null},1600)},
+        function(){fallback(box,c,label)});
+    }catch(err){fallback(box,c,label)}
   }
 });
-function fallback(box,btn){
+function fallback(box,btn,label){
   var r=document.createRange();r.selectNodeContents(box);
   var s=window.getSelection();s.removeAllRanges();s.addRange(r);
+  if(btn._copyTimer){clearTimeout(btn._copyTimer);btn._copyTimer=null}
   btn.textContent="선택했어요. 직접 복사하세요";
+  btn._copyTimer=setTimeout(function(){btn.textContent=label;btn._copyTimer=null},1600);
 }
 document.addEventListener("input",function(){TABS[cur].calc()});
 document.addEventListener("change",function(){TABS[cur].calc()});
