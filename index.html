@@ -109,7 +109,6 @@ tbody tr:last-child td{border-bottom:none}
 .year{width:100%;height:46px;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:0 12px;font-family:var(--num);font-size:17px;font-variant-numeric:tabular-nums}
 .year::placeholder{color:var(--faint)}
 #ti_hms_wrap input{height:46px}
-.hms.bad input{border-color:var(--err)}
 input.bad{border-color:var(--err)}
 .field .err{margin:6px 0 0;font-size:13px;font-weight:700;color:var(--err)}
 .out.empty{text-align:center}
@@ -436,18 +435,30 @@ function paceFloor(totalSec){
 function scaleRowsHtml(){
   return TIER_SCALE.map(function(row){
     var art=TIER_ART[row[0]];
-    return '<li><img src="m/'+art.id+'-1.webp" alt="" width="28" height="28"><span>'+row[0]+'</span><b class="n">'+row[1]+'점부터</b></li>';
+    return '<li><img src="m/'+art.id+'-xs.webp" alt="" width="28" height="28"><span>'+row[0]+'</span><b class="n">'+row[1]+'점부터</b></li>';
   }).join("");
+}
+function tierReadTime(){
+  var hRaw=val("ti_h"),mRaw=val("ti_m"),sRaw=val("ti_s");
+  var hBlank=hRaw.trim()==="";
+  var h=int("ti_h"),m=int("ti_m"),s=int("ti_s");
+  var sec=hBlank?(m*60+s):(h*3600+m*60+s);
+  return {
+    sec:sec,
+    entered:(hRaw!==""||mRaw!==""||sRaw!==""),
+    formatBad:(s>=60||(!hBlank&&m>=60)),
+    rangeBad:(hBlank&&m>=300)
+  };
 }
 
 var TI=null;
 function tierPanel(){
-  TI={timer:null,touchT:{h:false,m:false,s:false},touchY:false,lastKey:null,everResult:false,scrolled:false,hasRendered:false,copyText:""};
+  TI={timer:null,recordTouched:false,touchY:false,lastKey:null,lastSnapshot:null,everResult:false,scrolled:false,hasRendered:false,copyText:""};
   return '<div class="panel">'+
   '<h2>내 티어</h2><p class="hint">5km나 10km 기록을 넣으면 나이와 성별을 반영한 티어가 나와요.</p>'+
   '<div class="field"><span class="lab" id="ti_lab_d">거리</span><div class="seg" role="radiogroup" aria-labelledby="ti_lab_d" id="ti_dist">'+
-    '<button type="button" role="radio" aria-checked="false" data-v="5">5km</button>'+
-    '<button type="button" role="radio" aria-checked="true" data-v="10">10km</button>'+
+    '<button type="button" role="radio" aria-checked="false" tabindex="-1" data-v="5">5km</button>'+
+    '<button type="button" role="radio" aria-checked="true" tabindex="0" data-v="10">10km</button>'+
   '</div></div>'+
   '<div class="field"><span class="lab">기록</span><div class="hms" id="ti_hms_wrap">'+
     '<input id="ti_h" inputmode="numeric" placeholder="0" aria-label="시"><em>시</em>'+
@@ -455,8 +466,8 @@ function tierPanel(){
     '<input id="ti_s" inputmode="numeric" placeholder="00" aria-label="초"><em>초</em>'+
   '</div></div>'+
   '<div class="field"><span class="lab" id="ti_lab_g">성별</span><div class="seg" role="radiogroup" aria-labelledby="ti_lab_g" id="ti_gender">'+
-    '<button type="button" role="radio" aria-checked="false" data-v="m">남성</button>'+
-    '<button type="button" role="radio" aria-checked="false" data-v="f">여성</button>'+
+    '<button type="button" role="radio" aria-checked="false" tabindex="0" data-v="m">남성</button>'+
+    '<button type="button" role="radio" aria-checked="false" tabindex="-1" data-v="f">여성</button>'+
   '</div></div>'+
   '<div class="field"><label class="lab" for="ti_birth">출생 연도</label><input class="year" id="ti_birth" inputmode="numeric" maxlength="4" placeholder="예: 1996"></div>'+
   '<div class="out" id="ti_out" aria-live="polite"></div>'+
@@ -480,15 +491,19 @@ function tierShowCta(show){
   });
 }
 function tierClearErr(){
-  var hw=document.getElementById("ti_hms_wrap"); if(hw){hw.classList.remove("bad");hw.removeAttribute("aria-describedby")}
-  var yi=document.getElementById("ti_birth"); if(yi){yi.classList.remove("bad");yi.removeAttribute("aria-describedby")}
+  ["ti_h","ti_m","ti_s"].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el){el.classList.remove("bad");el.removeAttribute("aria-invalid");el.removeAttribute("aria-describedby")}
+  });
+  var yi=document.getElementById("ti_birth");
+  if(yi){yi.classList.remove("bad");yi.removeAttribute("aria-invalid");yi.removeAttribute("aria-describedby")}
   var e1=document.getElementById("ti_err_t"); if(e1)e1.remove();
   var e2=document.getElementById("ti_err_y"); if(e2)e2.remove();
 }
 function tierRenderEmpty(missing){
   tierClearErr();
   tierShowCta(false);
-  TI.hasRendered=true; TI.lastKey=null;
+  TI.hasRendered=true; TI.lastKey=null; TI.lastSnapshot=null;
   var pills=missing.map(function(x){return "<li>"+x+"</li>"}).join("");
   tierSetOut("empty",
     '<img class="ghost" src="m/gold-3.webp" alt="" width="96" height="96">'+
@@ -499,67 +514,88 @@ function tierRenderEmpty(missing){
 function tierRenderFieldError(which,msg){
   tierClearErr();
   if(which==="time"){
+    ["ti_h","ti_m","ti_s"].forEach(function(id){
+      var el=document.getElementById(id);
+      if(el){el.classList.add("bad");el.setAttribute("aria-invalid","true");el.setAttribute("aria-describedby","ti_err_t")}
+    });
     var hw=document.getElementById("ti_hms_wrap");
-    if(hw){
-      hw.classList.add("bad"); hw.setAttribute("aria-describedby","ti_err_t");
-      var p=document.createElement("p"); p.className="err"; p.id="ti_err_t"; p.textContent=msg;
-      hw.parentElement.appendChild(p);
-    }
+    var p=document.createElement("p"); p.className="err"; p.id="ti_err_t"; p.textContent=msg;
+    if(hw)hw.parentElement.appendChild(p);
+    tierShowCta(false);
+    TI.hasRendered=true; TI.lastKey=null; TI.lastSnapshot=null;
+    tierSetOut("empty",'<p class="et">기록을 고치면 티어가 나와요</p>');
   } else {
     var yi=document.getElementById("ti_birth");
-    if(yi){
-      yi.classList.add("bad"); yi.setAttribute("aria-describedby","ti_err_y");
-      var py=document.createElement("p"); py.className="err"; py.id="ti_err_y"; py.textContent=msg;
-      yi.parentElement.appendChild(py);
-    }
+    if(yi){yi.classList.add("bad");yi.setAttribute("aria-invalid","true");yi.setAttribute("aria-describedby","ti_err_y")}
+    var py=document.createElement("p"); py.className="err"; py.id="ti_err_y"; py.textContent=msg;
+    if(yi)yi.parentElement.appendChild(py);
+    tierShowCta(false);
+    TI.hasRendered=true; TI.lastKey=null; TI.lastSnapshot=null;
+    tierSetOut("empty",'<p class="et">출생 연도를 고치면 티어가 나와요</p>');
   }
-  tierShowCta(false);
-  TI.hasRendered=true; TI.lastKey=null;
-  tierSetOut("empty",'<p class="et">기록을 고치면 티어가 나와요</p>');
 }
 function tierHold(){ if(!TI.hasRendered) tierRenderEmpty([]); }
 function tierRenderResult(r,meta){
-  tierClearErr();
-  var art=TIER_ART[tierBase(r.tier)];
   var isChallenger=tierBase(r.tier)==="챌린저";
+  var art=TIER_ART[tierBase(r.tier)];
   var medal=medalFile(r.tier);
   var distLabel=meta.dist===5?"5km":"10km";
   var genderLabel=meta.gender==="m"?"남성":"여성";
   var whoLine=distLabel+" "+hms(meta.sec)+" · "+meta.age+"세 "+genderLabel+" 기준";
 
-  var barHtml="",nextHtml="",copyLine3;
-  if(isChallenger){
-    nextHtml='<p class="next">가장 높은 티어예요.<br><span>다음 티어는 없어요. 지금 기록을 지키면 돼요.</span></p>';
-    copyLine3="가장 높은 티어예요.";
-  } else {
+  var barPct=0,leftPts=0,perKm="",j="",copyLine3="";
+  if(!isChallenger){
     var idx=-1;
     for(var i=0;i<TIER_DATA.grades.length;i++){ if(TIER_DATA.grades[i][1]===r.tier){idx=i;break} }
     var curThresh=TIER_DATA.grades[idx][0];
     var nextThresh=TIER_DATA.grades[idx+1][0];
-    var pct=Math.max(0,Math.min(100,Math.round((r.score-curThresh)/(nextThresh-curThresh)*100)));
-    var leftPts=nextThresh-r.score;
-    var perKm=paceFloor(r.nextSec/meta.dist);
-    var j=josa(r.next);
-    barHtml='<div class="bar"><i style="width:'+pct+'%;background:'+art.ui+'"></i></div><p class="left">'+r.next+'까지 '+leftPts+'점</p>';
-    nextHtml='<p class="next">'+distLabel+'를 <b class="n">'+hms(r.nextSec)+'</b>에 뛰면 <b>'+r.next+'</b>'+j+'.<br><span>1km당 <b class="n">'+perKm+'</b></span></p>';
+    barPct=Math.max(0,Math.min(100,Math.round((r.score-curThresh)/(nextThresh-curThresh)*100)));
+    leftPts=nextThresh-r.score;
+    perKm=paceFloor(r.nextSec/meta.dist);
+    j=josa(r.next);
     copyLine3=distLabel+"를 "+hms(r.nextSec)+"에 뛰면 "+r.next+j+".";
+  } else {
+    copyLine3="가장 높은 티어예요.";
   }
 
-  var isNewOrChanged=(TI.lastKey!==r.tier);
-  var spinCls=isNewOrChanged?" spin":"";
-  var tierColor=isChallenger?"var(--fg)":art.ui;
+  var snapshot=r.tier+"|"+r.score+"|"+whoLine+"|"+(r.next||"")+"|"+(r.nextSec||"");
+  if(TI.lastSnapshot===snapshot) return;
 
-  tierSetOut("",'<div class="res" style="--tc:'+tierColor+'">'+
-    '<img class="medal'+spinCls+'" src="m/'+medal+'.webp" alt="'+r.tier+' 메달" width="148" height="148">'+
-    '<p class="tier">'+r.tier+'</p>'+
-    '<p class="score"><b class="n">'+r.score+'</b>점</p>'+
-    '<p class="who">'+whoLine+'</p>'+
-    barHtml+nextHtml+
-    '</div>');
+  var tierColor=isChallenger?"var(--fg)":art.ui;
+  var isNewOrChanged=(TI.lastKey!==r.tier);
+  var resEl=isNewOrChanged?null:document.querySelector("#ti_out .res");
+
+  if(resEl){
+    resEl.style.setProperty("--tc",tierColor);
+    var scoreEl=resEl.querySelector(".score"); if(scoreEl)scoreEl.innerHTML='<b class="n">'+r.score+'</b>점';
+    var whoEl=resEl.querySelector(".who"); if(whoEl)whoEl.textContent=whoLine;
+    if(!isChallenger){
+      var barI=resEl.querySelector(".bar i"); if(barI)barI.style.cssText="width:"+barPct+"%;background:"+art.ui;
+      var leftEl=resEl.querySelector(".left"); if(leftEl)leftEl.textContent=r.next+"까지 "+leftPts+"점";
+      var nextEl=resEl.querySelector(".next");
+      if(nextEl)nextEl.innerHTML=distLabel+'를 <b class="n">'+hms(r.nextSec)+'</b>에 뛰면 <b>'+r.next+'</b>'+j+'.<br><span>1km당 <b class="n">'+perKm+'</b></span>';
+    }
+  } else {
+    tierClearErr();
+    var barHtml="",nextHtml="";
+    if(isChallenger){
+      nextHtml='<p class="next">가장 높은 티어예요.<br><span>다음 티어는 없어요. 지금 기록을 지키면 돼요.</span></p>';
+    } else {
+      barHtml='<div class="bar"><i style="width:'+barPct+'%;background:'+art.ui+'"></i></div><p class="left">'+r.next+'까지 '+leftPts+'점</p>';
+      nextHtml='<p class="next">'+distLabel+'를 <b class="n">'+hms(r.nextSec)+'</b>에 뛰면 <b>'+r.next+'</b>'+j+'.<br><span>1km당 <b class="n">'+perKm+'</b></span></p>';
+    }
+    tierSetOut("",'<div class="res" style="--tc:'+tierColor+'">'+
+      '<img class="medal spin" src="m/'+medal+'.webp" alt="'+r.tier+' 메달" width="148" height="148">'+
+      '<p class="tier">'+r.tier+'</p>'+
+      '<p class="score"><b class="n">'+r.score+'</b>점</p>'+
+      '<p class="who">'+whoLine+'</p>'+
+      barHtml+nextHtml+
+      '</div>');
+  }
 
   tierShowCta(true);
   TI.copyText="내 러닝 티어: "+r.tier+" ("+r.score+"점)\n"+whoLine+"\n"+copyLine3+"\nhttps://victorybeforefight.github.io/track-calculator/#tier";
-
+  TI.lastSnapshot=snapshot;
   var wasFirst=!TI.everResult;
   TI.everResult=true; TI.lastKey=r.tier; TI.hasRendered=true;
 
@@ -575,52 +611,57 @@ function tierRenderResult(r,meta){
 }
 function tierCalc(){
   if(!TI)return;
+  var active=document.activeElement;
+  var recordFocused=active&&(active.id==="ti_h"||active.id==="ti_m"||active.id==="ti_s");
+  if(recordFocused){ tierRenderEmpty([]); return; }
+
   var distBtn=document.querySelector("#ti_dist button[aria-checked=true]");
   var dist=distBtn?parseInt(distBtn.getAttribute("data-v"),10):10;
   var genderBtn=document.querySelector("#ti_gender button[aria-checked=true]");
   var gender=genderBtn?genderBtn.getAttribute("data-v"):null;
-  var hRaw=val("ti_h"),mRaw=val("ti_m"),sRaw=val("ti_s");
-  var recordEntered=(hRaw!==""||mRaw!==""||sRaw!=="");
-  var h=int("ti_h"),m=int("ti_m"),s=int("ti_s");
-  var sec=h*3600+m*60+s;
-  var timeFormatBad=(m>=60||s>=60);
+  var t=tierReadTime();
   var birthRaw=val("ti_birth").trim();
   var birthEntered=birthRaw!=="";
-  var timeTouchedAll=TI.touchT.h&&TI.touchT.m&&TI.touchT.s;
-  var yearTouched=TI.touchY;
 
   var missing=[];
-  if(!recordEntered||!(sec>0))missing.push("기록");
+  if(!t.entered||!(t.sec>0))missing.push("기록");
   if(!gender)missing.push("성별");
   if(!birthEntered)missing.push("출생 연도");
   if(missing.length){ tierRenderEmpty(missing); return; }
 
   var yearFmtBad=!/^[0-9]{4}$/.test(birthRaw);
   if(yearFmtBad){
-    if(yearTouched)tierRenderFieldError("year","출생 연도를 4자리로 넣어 주세요. 예: 1996"); else tierHold();
+    if(TI.touchY)tierRenderFieldError("year","출생 연도를 4자리로 넣어 주세요. 예: 1996"); else tierHold();
     return;
   }
   var birthYear=parseInt(birthRaw,10);
   var realAge=new Date().getFullYear()-birthYear;
   if(realAge<10||realAge>99){
-    if(yearTouched)tierRenderFieldError("year","이 나이는 아직 계산할 수 없어요. 출생 연도를 확인해 주세요."); else tierHold();
+    if(TI.touchY)tierRenderFieldError("year","이 나이는 아직 계산할 수 없어요. 출생 연도를 확인해 주세요."); else tierHold();
     return;
   }
-  if(timeFormatBad){
-    if(timeTouchedAll)tierRenderFieldError("time","분과 초는 0~59 사이로 넣어 주세요."); else tierHold();
+  if(t.formatBad||t.rangeBad){
+    if(TI.recordTouched)tierRenderFieldError("time",t.rangeBad?"기록을 다시 확인해 주세요.":"분과 초는 0~59 사이로 넣어 주세요."); else tierHold();
     return;
   }
-  var r=computeTier(gender,dist,birthYear,sec);
+  var r=computeTier(gender,dist,birthYear,t.sec);
   if(!r){
-    if(timeTouchedAll)tierRenderFieldError("time","나이와 성별을 반영하면 세계 기록보다 빨라요. 기록과 출생 연도를 확인해 주세요."); else tierHold();
+    if(TI.recordTouched)tierRenderFieldError("time","나이와 성별을 반영하면 세계 기록보다 빨라요. 기록과 출생 연도를 확인해 주세요."); else tierHold();
     return;
   }
-  tierRenderResult(r,{gender:gender,dist:dist,sec:sec,age:realAge});
+  tierRenderResult(r,{gender:gender,dist:dist,sec:t.sec,age:realAge});
 }
 function tierScheduleUpdate(){
   if(!TI)return;
   if(TI.timer)clearTimeout(TI.timer);
   TI.timer=setTimeout(function(){TI.timer=null;tierCalc()},400);
+}
+function segSetChecked(group,btn){
+  group.querySelectorAll("button").forEach(function(b){
+    var on=(b===btn);
+    b.setAttribute("aria-checked",on?"true":"false");
+    b.tabIndex=on?0:-1;
+  });
 }
 
 /* ---------- shell ---------- */
@@ -653,7 +694,7 @@ document.addEventListener("click",function(e){
   if(t){render(+t.getAttribute("data-tab"));return}
   var seg=e.target.closest("#ti_dist button, #ti_gender button");
   if(seg){
-    seg.parentElement.querySelectorAll("button").forEach(function(b){b.setAttribute("aria-checked",b===seg?"true":"false")});
+    segSetChecked(seg.parentElement,seg);
     tierScheduleUpdate();
     return;
   }
@@ -698,11 +739,31 @@ function tierCopyFallback(btn,label){
 document.addEventListener("focusout",function(e){
   if(!TI||TABS[cur].id!=="tier")return;
   var id=e.target.id;
-  if(id==="ti_h"||id==="ti_m"||id==="ti_s"){ TI.touchT[id.slice(3)]=true; }
-  else if(id==="ti_birth"){ TI.touchY=true; }
-  else return;
+  if(id==="ti_h"||id==="ti_m"||id==="ti_s"){
+    var rt=e.relatedTarget;
+    var staysInGroup=rt&&(rt.id==="ti_h"||rt.id==="ti_m"||rt.id==="ti_s");
+    if(staysInGroup)return;
+    TI.recordTouched=true;
+  } else if(id==="ti_birth"){
+    TI.touchY=true;
+  } else return;
   if(TI.timer){clearTimeout(TI.timer);TI.timer=null}
   tierCalc();
+});
+document.addEventListener("keydown",function(e){
+  var key=e.key;
+  if(key!=="ArrowLeft"&&key!=="ArrowRight"&&key!=="ArrowUp"&&key!=="ArrowDown")return;
+  var btn=e.target.closest(".seg button[role=radio]");
+  if(!btn)return;
+  e.preventDefault();
+  var group=btn.parentElement;
+  var btns=Array.prototype.slice.call(group.querySelectorAll("button"));
+  var idx=btns.indexOf(btn);
+  var dir=(key==="ArrowRight"||key==="ArrowDown")?1:-1;
+  var next=btns[(idx+dir+btns.length)%btns.length];
+  segSetChecked(group,next);
+  next.focus();
+  tierScheduleUpdate();
 });
 document.addEventListener("input",function(){
   if(TABS[cur].id==="tier"){tierScheduleUpdate()} else {TABS[cur].calc()}
