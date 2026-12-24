@@ -192,6 +192,42 @@ function set(id,html){var el=document.getElementById(id);if(el)el.innerHTML=html
 /* Riegel: T2 = T1 * (D2/D1)^1.06 */
 function riegel(t1,d1,d2){return t1*Math.pow(d2/d1,1.06)}
 
+/* ---------- tier calculation ---------- */
+var TIER_DATA={"eventStd":{"m":{"5":769,"10":1584},"f":{"5":834,"10":1726}},"grades":[[0,"브론즈 3"],[333,"브론즈 2"],[366,"브론즈 1"],[400,"실버 3"],[433,"실버 2"],[466,"실버 1"],[500,"골드 3"],[533,"골드 2"],[566,"골드 1"],[600,"플래티넘 3"],[633,"플래티넘 2"],[666,"플래티넘 1"],[700,"다이아 3"],[733,"다이아 2"],[766,"다이아 1"],[800,"마스터 3"],[833,"마스터 2"],[866,"마스터 1"],[900,"챌린저"]],"ageFactorFrom18":{"m":{"5":[0.9995,1,1,1,1,1,1,1,1,1,1,1,0.9999,0.9988,0.9965,0.993,0.9883,0.9824,0.9755,0.9685,0.9615,0.9545,0.9475,0.9405,0.9335,0.9265,0.9195,0.9125,0.9055,0.8985,0.8915,0.8845,0.8775,0.8705,0.8635,0.8565,0.8495,0.8425,0.8355,0.8285,0.8215,0.8145,0.8075,0.8005,0.7935,0.7865,0.7795,0.7725,0.7655,0.7585,0.7514,0.7436,0.7353,0.7264,0.7169,0.7068,0.696,0.6847,0.6728,0.6603,0.6472,0.6334,0.6191,0.6042,0.5887,0.5726,0.5558,0.5385,0.5206,0.5021,0.483,0.4632,0.4429,0.422,0.4005,0.3784,0.3556,0.3323,0.3084,0.2839,0.2588,0.233],"10":[0.9818,0.9903,0.9968,1,1,1,1,1,1,1,1,1,1,0.9996,0.9985,0.9967,0.9942,0.9909,0.9869,0.9822,0.9767,0.9705,0.9636,0.9561,0.9486,0.9411,0.9336,0.9261,0.9186,0.9111,0.9036,0.8961,0.8886,0.8811,0.8736,0.8661,0.8586,0.8511,0.8436,0.8361,0.8286,0.8211,0.8136,0.8061,0.7986,0.7911,0.7836,0.7761,0.7686,0.7611,0.7536,0.7461,0.7386,0.7308,0.7223,0.7131,0.7033,0.6928,0.6816,0.6697,0.6572,0.644,0.6301,0.6156,0.6004,0.5845,0.568,0.5508,0.5329,0.5143,0.4951,0.4752,0.4546,0.4334,0.4115,0.3889,0.3657,0.3418,0.3172,0.2919,0.266,0.2394]},"f":{"5":[0.9953,1,1,1,1,1,1,1,1,0.9997,0.999,0.9977,0.9959,0.9936,0.9908,0.9875,0.9836,0.9793,0.9744,0.9691,0.9632,0.9568,0.9499,0.9425,0.9346,0.9262,0.9172,0.9078,0.898,0.8883,0.8786,0.8689,0.8592,0.8495,0.8398,0.8301,0.8204,0.8107,0.8009,0.7912,0.7815,0.7718,0.7621,0.7524,0.7427,0.733,0.7233,0.7136,0.7038,0.6941,0.6844,0.6747,0.665,0.6553,0.6456,0.6359,0.6262,0.6165,0.6067,0.597,0.5868,0.5758,0.564,0.5515,0.5382,0.5242,0.5094,0.4938,0.4775,0.4604,0.4426,0.424,0.4046,0.3845,0.3636,0.3419,0.3195,0.2964,0.2725,0.2478,0.2223,0.1961],"10":[0.982,0.992,0.998,1,1,1,1,1,1,1,0.9998,0.9991,0.998,0.9964,0.9944,0.992,0.9891,0.9857,0.9819,0.9777,0.973,0.9679,0.9623,0.9563,0.9499,0.9429,0.9356,0.9278,0.9195,0.9109,0.9017,0.8921,0.8822,0.8723,0.8623,0.8524,0.8425,0.8325,0.8226,0.8126,0.8027,0.7928,0.7828,0.7729,0.7629,0.753,0.7431,0.7331,0.7232,0.7132,0.7033,0.6934,0.6834,0.6735,0.6635,0.6536,0.6437,0.6337,0.6234,0.6123,0.6005,0.5879,0.5745,0.5604,0.5455,0.5299,0.5135,0.4963,0.4784,0.4597,0.4403,0.4201,0.3991,0.3774,0.3549,0.3317,0.3077,0.2829,0.2574,0.2311,0.2041,0.1763]}}};
+
+function clampAge(age){return age<18?18:(age>99?99:age)}
+function tierOf(score){
+  var best=TIER_DATA.grades[0];
+  for(var i=0;i<TIER_DATA.grades.length;i++){
+    if(TIER_DATA.grades[i][0]<=score){best=TIER_DATA.grades[i]}else{break}
+  }
+  return best;
+}
+function nextTier(threshold){
+  for(var i=0;i<TIER_DATA.grades.length;i++){
+    if(TIER_DATA.grades[i][0]===threshold){
+      return i+1<TIER_DATA.grades.length ? TIER_DATA.grades[i+1] : null;
+    }
+  }
+  return null;
+}
+/* gender: "m"|"f", event: 5|10, sec: 내 기록(초). year는 검산용으로만 넘기고,
+   평소엔 생략해 실제 올해 연도를 씁니다. */
+function computeTier(gender,event,birthYear,sec,year){
+  year = year || new Date().getFullYear();
+  var age = clampAge(year - birthYear);
+  var std = TIER_DATA.eventStd[gender][String(event)];
+  var factor = TIER_DATA.ageFactorFrom18[gender][String(event)][age-18];
+  var baseline = std / factor;
+  var score = Math.floor(1000 * baseline / sec);
+  if(score > 1000) return null;
+  var g = tierOf(score);
+  var nt = nextTier(g[0]);
+  if(!nt) return {score:score, tier:g[1], next:null, nextSec:null};
+  var nextSec = Math.floor(1000 * baseline / nt[0]);
+  return {score:score, tier:g[1], next:nt[1], nextSec:nextSec};
+}
+
 /* ---------- tab 1: pace ---------- */
 function pacePanel(){
   return '<div class="panel">'+
@@ -334,15 +370,58 @@ function tmCalc(){
   } else set("t_out2",'<p class="note">페이스를 넣어주세요.</p>');
 }
 
+/* ---------- tab 5: tier (calc only; screen is a placeholder until design lands) ---------- */
+function tierPanel(){
+  return '<div class="panel">'+
+  '<h2>내 티어</h2><p class="hint">나이·성별 기준 기록과 비교해 지금 실력을 티어로 보여줘요. (화면은 자리표시용이에요)</p>'+
+  '<div class="field"><label for="ti_gender">성별</label><select id="ti_gender">'+
+    '<option value="m">남성</option><option value="f">여성</option>'+
+  '</select></div>'+
+  '<div class="field"><label for="ti_birth">출생 연도</label><input id="ti_birth" type="number" inputmode="numeric" placeholder="예: 1994"></div>'+
+  '<div class="field"><label for="ti_event">종목</label><select id="ti_event">'+
+    '<option value="5">5km</option><option value="10">10km</option>'+
+  '</select></div>'+
+  '<div class="field"><label for="ti_h">최근 기록</label><div class="hms">'+
+    '<input id="ti_h" type="number" min="0" max="23" inputmode="numeric" aria-label="시"><em>시</em>'+
+    '<input id="ti_m" type="number" min="0" max="59" inputmode="numeric" aria-label="분"><em>분</em>'+
+    '<input id="ti_s" type="number" min="0" max="59" inputmode="numeric" aria-label="초"><em>초</em>'+
+  '</div></div>'+
+  '<div class="out" id="ti_out"></div>'+
+  '<p class="note">입력한 성별·출생 연도·기록은 저장하거나 전송하지 않아요.</p>'+
+  '</div>';
+}
+function tierCalc(){
+  var gender=val("ti_gender")||"m";
+  var birth=int("ti_birth");
+  var event=parseInt(val("ti_event"),10)||5;
+  var sec=secOf("ti_h","ti_m","ti_s");
+  if(!birth){set("ti_out",'<p class="note">출생 연도를 넣어주세요.</p>');return}
+  if(!(sec>0)){set("ti_out",'<p class="note">기록을 넣어주세요.</p>');return}
+  var r=computeTier(gender,event,birth,sec);
+  if(!r){set("ti_out",'<p class="note">세계 기록보다 빨라요. 기록을 다시 확인해 주세요.</p>');return}
+  var nextHtml = r.next
+    ? '<div><b>'+r.next+'</b><span>다음 티어</span></div><div><b>'+hms(r.nextSec)+'</b><span>목표 기록</span></div>'
+    : '<div><b>최고 티어예요</b><span>다음 목표 없음</span></div>';
+  set("ti_out",
+    '<div class="big"><b>'+r.tier+'</b><span>'+r.score+'점</span></div>'+
+    '<div class="sideby">'+nextHtml+'</div>');
+}
+
 /* ---------- shell ---------- */
 var TABS=[
   {id:"pace",  label:"페이스",   panel:pacePanel,  calc:paceCalc},
   {id:"split", label:"완주 시간", panel:splitPanel, calc:splitCalc},
   {id:"eq",    label:"기록 환산", panel:eqPanel,    calc:eqCalc},
-  {id:"tm",    label:"트레드밀", panel:tmPanel,    calc:tmCalc}
+  {id:"tm",    label:"트레드밀", panel:tmPanel,    calc:tmCalc},
+  {id:"tier",  label:"내 티어",  panel:tierPanel,  calc:tierCalc}
 ];
 var cur=0;
 
+function idxFromHash(){
+  var h=(location.hash||"").replace("#","");
+  for(var i=0;i<TABS.length;i++){ if(TABS[i].id===h) return i; }
+  return 0;
+}
 function render(i){
   cur=i;
   document.getElementById("tabs").innerHTML=TABS.map(function(t,k){
@@ -350,7 +429,9 @@ function render(i){
   }).join("");
   document.getElementById("panels").innerHTML=TABS[i].panel();
   TABS[i].calc();
+  history.replaceState(null,"","#"+TABS[i].id);
 }
+window.addEventListener("hashchange",function(){render(idxFromHash())});
 document.addEventListener("click",function(e){
   var t=e.target.closest("[data-tab]");
   if(t){render(+t.getAttribute("data-tab"));return}
@@ -377,7 +458,7 @@ function fallback(box,btn,label){
 }
 document.addEventListener("input",function(){TABS[cur].calc()});
 document.addEventListener("change",function(){TABS[cur].calc()});
-render(0);
+render(idxFromHash());
 })();
 </script>
 
