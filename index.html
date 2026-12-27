@@ -163,7 +163,7 @@ input.bad{border-color:var(--err)}
     <a class="home" href="https://victorybeforefight.github.io/track/" aria-label="TRACK 홈으로">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 12 264.08 76" role="img" aria-label="TRACK"><title>TRACK</title><path fill="currentColor" d="M0 12H56A31.75 31.75 0 0 1 56 75.5H39V65.5H56A21.75 21.75 0 0 0 56 22H0ZM0 29.5H56A14.25 14.25 0 0 1 56 58H39V48H56A4.25 4.25 0 0 0 56 39.5H0ZM13 29.5H25V88H13ZM39 29.5H51V88H39ZM55 65.5H68.44L85.99 88H72.55ZM95.75 88V33A21 21 0 0 1 137.75 33V88H125.75V33A9 9 0 0 0 107.75 33V88ZM107.25 57.6H126.25V67.6H107.25ZM194.75 12H186.75A38 38 0 0 0 186.75 88H194.75V76H186.75A26 26 0 0 1 186.75 24H194.75ZM205.75 12H217.75V88H205.75ZM216.75 44.12L233.75 12H248.75L216.75 62.12ZM226.75 44.68H240.25L264.08 88H250.58Z"/></svg>
     </a>
-    <a class="cta" href="https://tally.so/r/2jA6jb" target="_blank" rel="noopener">앱 사전예약</a>
+    <a class="cta" id="cta_top" href="https://tally.so/r/2jA6jb" target="_blank" rel="noopener">앱 사전예약</a>
   </div>
   <h1>러닝 계산기</h1>
   <p class="lede">내 러닝 티어부터 페이스, 완주 시간, 기록 환산까지 한 곳에서 계산해요.</p>
@@ -204,8 +204,9 @@ input.bad{border-color:var(--err)}
 <p class="foot">
   계산 결과는 참고용이에요. 실제 기록은 코스 고저, 날씨, 컨디션에 따라 달라져요.<br>
   러닝 기록을 모아서 쉬운 한국어로 보여주는 앱 TRACK을 만들고 있어요.
-  <a href="https://tally.so/r/2jA6jb" target="_blank" rel="noopener">사전예약하기</a>
+  <a id="cta_bottom" href="https://tally.so/r/2jA6jb" target="_blank" rel="noopener">사전예약하기</a>
 </p>
+<p class="foot" id="gcNote" hidden>방문자 수와 버튼을 누른 횟수를 세요. 이름이나 기록은 모으지 않아요.</p>
 </div>
 
 <script>
@@ -214,6 +215,55 @@ input.bad{border-color:var(--err)}
 
 var D={ "5K":5, "10K":10, "하프":21.0975, "풀코스":42.195 };
 var DLAB={ "5K":"5km", "10K":"10km", "하프":"21.1km", "풀코스":"42.195km" };
+
+/* ---------- measurement (GoatCounter) ---------- */
+var GC_CODE="trackkor"; // GoatCounter 사이트 코드. 비어 있으면 아무 것도 불러오거나 보내지 않음.
+function gcIsLiveHost(){
+  return location.hostname==="victorybeforefight.github.io"||window.__GC_TEST_LIVE__===true;
+}
+var GC_ON=!!GC_CODE&&gcIsLiveHost();
+var GC={ready:false,queue:[],visited:false,seenTabs:{},seenResult:false};
+function gcFlush(){
+  if(!GC.ready)return;
+  while(GC.queue.length){
+    var v=GC.queue.shift();
+    try{window.goatcounter.count(v)}catch(err){}
+  }
+}
+function gcSend(vars){
+  if(!GC_ON)return;
+  GC.queue.push(vars);
+  gcFlush();
+}
+function gcInit(){
+  if(!GC_ON){ return; }
+  var noteEl=document.getElementById("gcNote");
+  if(noteEl)noteEl.hidden=false;
+  try{
+    window.goatcounter={no_onload:true,no_events:true};
+    var s=document.createElement("script");
+    s.async=true;
+    s.crossOrigin="anonymous";
+    s.integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ";
+    s.setAttribute("data-goatcounter","https://"+GC_CODE+".goatcounter.com/count");
+    s.onload=function(){GC.ready=true;gcFlush()};
+    s.onerror=function(){};
+    s.src="https://gc.zgo.at/count.v5.js";
+    document.head.appendChild(s);
+  }catch(err){}
+}
+function gcVisit(tabId){ gcSend({path:"/track-calculator/"+tabId}); }
+function gcTabEvent(tabId){
+  if(GC.seenTabs[tabId])return;
+  GC.seenTabs[tabId]=true;
+  gcSend({path:"tab-"+tabId,event:true});
+}
+function gcTierResultEvent(){
+  if(GC.seenResult)return;
+  GC.seenResult=true;
+  gcSend({path:"tier-result",event:true});
+}
+function gcPreregEvent(where){ gcSend({path:"click-prereg",title:where,event:true}); }
 
 /* ---------- helpers ---------- */
 function p2(n){return (n<10?"0":"")+n}
@@ -612,6 +662,7 @@ function tierRenderResult(r,meta,recordFocused){
   TI.copyText="내 러닝 티어: "+r.tier+" ("+r.score+"점)\n"+whoLine+"\n"+copyLine3+"\nhttps://victorybeforefight.github.io/track-calculator/#tier";
   TI.lastSnapshot=snapshot;
   TI.everResult=true; TI.lastKey=r.tier; TI.hasRendered=true;
+  gcTierResultEvent();
 
   if(!recordFocused&&!TI.scrolled){
     TI.scrolled=true;
@@ -704,9 +755,15 @@ function render(i){
   document.getElementById("panels").innerHTML=TABS[i].panel();
   TABS[i].calc();
   history.replaceState(null,"","#"+TABS[i].id);
+  if(!GC.visited){GC.visited=true;gcVisit(TABS[i].id)}
+  gcTabEvent(TABS[i].id);
 }
 window.addEventListener("hashchange",function(){render(idxFromHash())});
 document.addEventListener("click",function(e){
+  var pre=e.target.closest("#cta_top,#cta_bottom,#ti_pre");
+  if(pre){
+    gcPreregEvent(pre.id==="cta_top"?"cta-top":pre.id==="cta_bottom"?"cta-bottom":"ti_pre");
+  }
   var t=e.target.closest("[data-tab]");
   if(t){render(+t.getAttribute("data-tab"));return}
   var seg=e.target.closest("#ti_dist button, #ti_gender button");
@@ -788,6 +845,7 @@ document.addEventListener("input",function(){
 document.addEventListener("change",function(){
   if(TABS[cur].id==="tier"){tierScheduleUpdate()} else {TABS[cur].calc()}
 });
+gcInit();
 render(idxFromHash());
 })();
 </script>
