@@ -230,10 +230,26 @@ function gcFlush(){
     try{window.goatcounter.count(v)}catch(err){}
   }
 }
+function gcSkipped(){
+  try{ return localStorage.getItem("skipgc")==="t"; }
+  catch(err){ return false; }
+}
 function gcSend(vars){
-  if(!GC_ON)return;
+  if(!GC_ON||gcSkipped())return;
   GC.queue.push(vars);
   gcFlush();
+}
+function gcHandleToggle(){
+  if(location.hash!=="#toggle-goatcounter")return;
+  try{
+    if(localStorage.getItem("skipgc")==="t"){
+      localStorage.removeItem("skipgc");
+      alert("이 브라우저의 방문을 다시 세요.");
+    } else {
+      localStorage.setItem("skipgc","t");
+      alert("이 브라우저의 방문은 세지 않아요.");
+    }
+  }catch(err){}
 }
 function gcInit(){
   if(!GC_ON){ return; }
@@ -845,6 +861,7 @@ document.addEventListener("input",function(){
 document.addEventListener("change",function(){
   if(TABS[cur].id==="tier"){tierScheduleUpdate()} else {TABS[cur].calc()}
 });
+gcHandleToggle();
 gcInit();
 render(idxFromHash());
 })();
