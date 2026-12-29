@@ -779,22 +779,27 @@ function wrapLoadMedal(file){
   }
   return WRAP_MEDAL_CACHE[file];
 }
-function wrapRoundRect(ctx,x,y,w,h,r){
-  ctx.beginPath();
-  ctx.moveTo(x+r,y);
-  ctx.arcTo(x+w,y,x+w,y+h,r);
-  ctx.arcTo(x+w,y+h,x,y+h,r);
-  ctx.arcTo(x,y+h,x,y,r);
-  ctx.arcTo(x,y,x+w,y,r);
-  ctx.closePath();
-}
 function wrapFmt(n,maxDec){
   var s=n.toFixed(maxDec===undefined?1:maxDec);
   if(s.indexOf(".")>=0) s=s.replace(/0+$/,"").replace(/\.$/,"");
-  return s;
+  var neg=s.charAt(0)==="-"; if(neg)s=s.slice(1);
+  var parts=s.split(".");
+  parts[0]=parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,",");
+  return (neg?"-":"")+parts.join(".");
+}
+function wrapFmtInt(n){
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,",");
+}
+function wrapEnsureFonts(){
+  if(!(document.fonts&&document.fonts.load))return Promise.resolve();
+  var numChars="0123456789,.:km회";
+  var krChars="런말정산총거리달린횟수가장멀리뛴평균최고기록골드플래티넘챌린저다이아마스터실버브론즈점기준직접입력한이에요";
+  var loads=["700 300px","500 48px"].map(function(w){return document.fonts.load(w+" 'Space Grotesk'",numChars)});
+  loads=loads.concat(["800 60px","900 84px","600 36px","500 34px"].map(function(w){return document.fonts.load(w+" 'Pretendard Variable'",krChars)}));
+  return Promise.all(loads).catch(function(){});
 }
 var WRAP_YEAR=2026;
-var WRAP_SAFE_TOP=250, WRAP_SAFE_BOTTOM=1580, WRAP_PAD_X=72, WRAP_GAP=28;
+var WRAP_SHARE_URL="https://victorybeforefight.github.io/track-calculator/#wrap";
 function wrapPanel(){
   return '<div class="panel">'+
   '<h2>런말정산</h2><p class="hint">'+WRAP_YEAR+'년 달린 기록을 넣으면 공유용 카드를 만들어요. 총 거리만 넣어도 카드가 나와요.</p>'+
@@ -817,134 +822,39 @@ function wrapPanel(){
     '<button type="button" role="radio" aria-checked="false" tabindex="0" data-v="f">여성</button>'+
   '</div></div>'+
   '<div class="field"><label class="lab" for="w_birth">출생 연도 (선택)</label><input class="year" id="w_birth" inputmode="numeric" maxlength="4" placeholder="예: 1996"></div>'+
-  '<div class="field"><span class="lab" id="w_lab_photo">배경 사진 (선택)</span>'+
-    '<label class="copy" for="w_photo" style="display:flex;align-items:center;justify-content:center;min-height:44px"><span id="w_photo_label">사진 선택하기</span></label>'+
-    '<input type="file" accept="image/*" id="w_photo" aria-labelledby="w_lab_photo" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0">'+
-    '<button type="button" class="copy" id="w_photo_clear" style="margin-top:8px" hidden>사진 빼기</button>'+
-  '</div>'+
   '<div class="out empty" id="w_out">'+
     '<canvas id="w_canvas" width="1080" height="1920" style="width:100%;max-width:340px;height:auto;border-radius:16px;display:none;margin:0 auto"></canvas>'+
     '<p class="et" id="w_hint">총 거리를 넣으면 카드가 만들어져요</p>'+
   '</div>'+
   '<button class="pre" id="w_save" type="button" style="width:100%" hidden>카드 저장하기</button>'+
   '<p class="pre-sub" id="w_savesub" hidden>휴대폰에서는 공유 시트가 열려요. 안 되면 자동으로 다운로드돼요.</p>'+
-  '<p class="note priv">넣은 숫자와 사진은 이 기기 안에서만 카드를 만드는 데 써요. 저장하거나 어디로 보내지 않아요.</p>'+
+  '<p class="note priv">넣은 숫자는 이 기기 안에서만 카드를 만드는 데 써요. 저장하거나 어디로 보내지 않아요.</p>'+
   '</div>';
 }
-var WRAP={seq:0,photoSeq:0,photoBitmap:null,timer:null,pendingBlob:null,pendingFile:null};
-function wrapUpdatePhotoUi(){
-  var lbl=document.getElementById("w_photo_label");
-  var clr=document.getElementById("w_photo_clear");
-  var has=!!WRAP.photoBitmap;
-  if(lbl)lbl.textContent=has?"다른 사진 선택하기":"사진 선택하기";
-  if(clr)clr.hidden=!has;
+var WRAP={seq:0,timer:null,pendingBlob:null,pendingFile:null,lastTotalStr:""};
+function wrapTierUiColor(name){
+  var base=tierBase(name);
+  return base==="챌린저" ? "#F1F3EE" : TIER_ART[base].ui;
 }
-function wrapDecodePhoto(file){
-  if(typeof createImageBitmap!=="function")return Promise.reject(new Error("no createImageBitmap"));
-  return createImageBitmap(file,{imageOrientation:"from-image"}).then(function(full){
-    var maxDim=2200;
-    var scale=Math.min(1,maxDim/Math.max(full.width,full.height));
-    if(scale<1){
-      var rw=Math.max(1,Math.round(full.width*scale)), rh=Math.max(1,Math.round(full.height*scale));
-      return createImageBitmap(full,{resizeWidth:rw,resizeHeight:rh,resizeQuality:"high"}).then(function(resized){
-        full.close();
-        return resized;
-      });
-    }
-    return full;
+function wrapShowFieldError(inputIds,msg){
+  var errId="werr_"+inputIds[0];
+  inputIds.forEach(function(id){
+    var el=document.getElementById(id);
+    if(el){el.classList.add("bad");el.setAttribute("aria-invalid","true");el.setAttribute("aria-describedby",errId)}
   });
+  var first=document.getElementById(inputIds[0]);
+  if(!first)return;
+  var field=first.closest(".field");
+  if(!field)return;
+  var p=document.createElement("p"); p.className="err wrap-err"; p.id=errId; p.textContent=msg;
+  field.appendChild(p);
 }
-function wrapHandlePhotoChange(file){
-  if(!file)return;
-  var mySeq=++WRAP.photoSeq;
-  wrapDecodePhoto(file).then(function(bitmap){
-    if(mySeq!==WRAP.photoSeq)return;
-    if(WRAP.photoBitmap&&WRAP.photoBitmap.close)WRAP.photoBitmap.close();
-    WRAP.photoBitmap=bitmap;
-    wrapUpdatePhotoUi();
-    wrapCalc();
-  }).catch(function(err){});
-}
-function wrapClearPhoto(){
-  if(WRAP.photoBitmap&&WRAP.photoBitmap.close)WRAP.photoBitmap.close();
-  WRAP.photoBitmap=null;
-  WRAP.photoSeq++;
-  var fi=document.getElementById("w_photo"); if(fi)fi.value="";
-  wrapUpdatePhotoUi();
-  wrapCalc();
-}
-function wrapDrawCover(ctx,img,W,H){
-  var iw=img.width, ih=img.height, ir=iw/ih, cr=W/H, sw,sh,sx,sy;
-  if(ir>cr){ sh=ih; sw=ih*cr; sx=(iw-sw)/2; sy=0; }
-  else { sw=iw; sh=iw/cr; sx=0; sy=(ih-sh)/2; }
-  ctx.drawImage(img,sx,sy,sw,sh,0,0,W,H);
-}
-function wrapPanelRect(ctx,x,y,w,h,r){
-  ctx.fillStyle="rgba(25,28,33,0.92)";
-  wrapRoundRect(ctx,x,y,w,h,r); ctx.fill();
-}
-function wrapDrawHeader(ctx,logo,x,y,w,h){
-  wrapPanelRect(ctx,x,y,w,h,22);
-  if(logo){ var lh=44, lw=lh*(264.08/76); ctx.drawImage(logo,x+28,y+(h-lh)/2,lw,lh); }
-  ctx.fillStyle="#9298A0"; ctx.font="700 26px 'Pretendard Variable'";
-  ctx.textAlign="right"; ctx.textBaseline="middle";
-  ctx.fillText(WRAP_YEAR+" 런말정산",x+w-28,y+h/2);
-  ctx.textAlign="left"; ctx.textBaseline="alphabetic";
-}
-function wrapDrawHero(ctx,totalStr,x,y,w,h){
-  wrapPanelRect(ctx,x,y,w,h,22);
-  ctx.fillStyle="#9298A0"; ctx.font="500 28px 'Pretendard Variable'";
-  ctx.fillText(WRAP_YEAR+"년 총 거리",x+30,y+58);
-  ctx.fillStyle="#C6FF00"; ctx.font="700 128px 'Space Grotesk'";
-  ctx.fillText(totalStr,x+28,y+172);
-  var tw=ctx.measureText(totalStr).width;
-  ctx.fillStyle="#F1F3EE"; ctx.font="700 40px 'Space Grotesk'";
-  ctx.fillText("km",x+28+tw+14,y+172);
-}
-function wrapDrawTiles(ctx,tiles,x,y,w){
-  var gw=(w-20)/2, gh=148, gap=20;
-  tiles.forEach(function(t,i){
-    var col=i%2, row=Math.floor(i/2);
-    var tx=x+col*(gw+gap), ty=y+row*(gh+gap);
-    wrapPanelRect(ctx,tx,ty,gw,gh,18);
-    ctx.fillStyle="#9298A0"; ctx.font="500 24px 'Pretendard Variable'";
-    ctx.fillText(t.label,tx+24,ty+40);
-    ctx.fillStyle="#F1F3EE"; ctx.font="700 42px 'Space Grotesk'";
-    ctx.fillText(t.value,tx+24,ty+104);
+function wrapClearFieldErrors(){
+  ["w_total","w_count","w_long","w_5m","w_5s","w_10h","w_10m","w_10s"].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el){el.classList.remove("bad");el.removeAttribute("aria-invalid");el.removeAttribute("aria-describedby")}
   });
-}
-function wrapDrawTier(ctx,medal,tier,x,y,w,h){
-  wrapPanelRect(ctx,x,y,w,h,22);
-  var cx=x+w/2;
-  if(medal){ ctx.drawImage(medal,cx-46,y+18,92,92); }
-  ctx.textAlign="center";
-  ctx.fillStyle=tier.color; ctx.font="900 38px 'Pretendard Variable'";
-  ctx.fillText(tier.name,cx,y+18+92+42);
-  ctx.fillStyle="#9298A0"; ctx.font="500 24px 'Pretendard Variable'";
-  ctx.fillText(tier.score+"점 · "+tier.who,cx,y+18+92+76);
-  ctx.textAlign="left";
-}
-function wrapDrawFooter(ctx,x,y,w,h){
-  wrapPanelRect(ctx,x,y,w,h,20);
-  var cx=x+w/2;
-  ctx.textAlign="center";
-  ctx.fillStyle="#9298A0"; ctx.font="500 24px 'Pretendard Variable'";
-  ctx.fillText("victorybeforefight.github.io/track-calculator",cx,y+34);
-  ctx.fillStyle="#6B7179"; ctx.font="500 22px 'Pretendard Variable'";
-  ctx.fillText("직접 입력한 기록이에요",cx,y+62);
-  ctx.textAlign="left";
-}
-function wrapBuildLayout(data){
-  var blocks=[{type:"header",height:96},{type:"hero",height:196}];
-  if(data.tiles.length){
-    var rows=Math.ceil(data.tiles.length/2);
-    blocks.push({type:"tiles",tiles:data.tiles,height:rows*148+(rows-1)*20});
-  }
-  if(data.tier) blocks.push({type:"tier",height:220});
-  blocks.push({type:"footer",height:80});
-  var total=0;
-  blocks.forEach(function(b,i){ total+=b.height; if(i<blocks.length-1) total+=WRAP_GAP; });
-  return {blocks:blocks,totalHeight:total};
+  document.querySelectorAll("#panels .field p.wrap-err").forEach(function(p){p.remove()});
 }
 function wrapDraw(data){
   var mySeq=++WRAP.seq;
@@ -952,24 +862,137 @@ function wrapDraw(data){
   if(!cv)return;
   var ctx=cv.getContext("2d");
   var W=1080,H=1920;
-  var layout=wrapBuildLayout(data);
-  var fontsReady=(document.fonts&&document.fonts.ready)?document.fonts.ready:Promise.resolve();
-  Promise.all([wrapLoadLogo(),fontsReady,wrapLoadMedal(data.medalFile)]).then(function(res){
+  var photo=!!data.photo;
+  var rows=data.rows.slice(0,5), hasT=!!data.tier;
+  var FN="'Space Grotesk'", FK="'Pretendard Variable'";
+  Promise.all([wrapLoadLogo(),wrapEnsureFonts(),wrapLoadMedal(data.medalFile)]).then(function(res){
     if(mySeq!==WRAP.seq)return;
     var logo=res[0], medal=res[2];
+    var C={
+      fg:"#F1F3EE",
+      mut: photo?"#E4E7EA":"#A2A9B2",
+      line: photo?"rgba(255,255,255,.24)":"#2B3037",
+      foot: photo?"#C9CED4":"#8A9099",
+      lime:"#C6FF00"
+    };
     ctx.clearRect(0,0,W,H);
-    if(data.photo){ wrapDrawCover(ctx,data.photo,W,H); }
-    else { ctx.fillStyle="#101216"; ctx.fillRect(0,0,W,H); }
+    if(photo){
+      var img=data.photo;
+      var s=Math.max(W/img.width,H/img.height), w=img.width*s, h=img.height*s;
+      ctx.drawImage(img,(W-w)/2,(H-h)/2,w,h);
+      var grad=ctx.createLinearGradient(0,0,0,H);
+      [[0,.55],[300/H,.62],[1000/H,.66],[1580/H,.78],[1,.86]].forEach(function(stop){
+        grad.addColorStop(stop[0],"rgba(10,12,15,"+stop[1]+")");
+      });
+      ctx.fillStyle=grad; ctx.fillRect(0,0,W,H);
+    } else {
+      ctx.fillStyle="#101216"; ctx.fillRect(0,0,W,H);
+    }
 
-    var y=WRAP_SAFE_TOP+Math.max(36,(WRAP_SAFE_BOTTOM-WRAP_SAFE_TOP-layout.totalHeight)/2);
-    layout.blocks.forEach(function(b){
-      if(b.type==="header") wrapDrawHeader(ctx,logo,WRAP_PAD_X,y,1080-WRAP_PAD_X*2,b.height);
-      else if(b.type==="hero") wrapDrawHero(ctx,data.totalStr,WRAP_PAD_X,y,1080-WRAP_PAD_X*2,b.height);
-      else if(b.type==="tiles") wrapDrawTiles(ctx,b.tiles,WRAP_PAD_X,y,1080-WRAP_PAD_X*2);
-      else if(b.type==="tier") wrapDrawTier(ctx,medal,data.tier,WRAP_PAD_X,y,1080-WRAP_PAD_X*2,b.height);
-      else if(b.type==="footer") wrapDrawFooter(ctx,WRAP_PAD_X,y,1080-WRAP_PAD_X*2,b.height);
-      y+=b.height+WRAP_GAP;
+    var solo=!rows.length&&!hasT;
+    var S=solo?360:220;
+    function fitWidth(){
+      ctx.font="700 "+S+"px "+FN;
+      var a=ctx.measureText(data.totalStr).width;
+      if(solo)return a;
+      ctx.font="700 "+Math.round(S*0.36)+"px "+FN;
+      return a+S*0.08+ctx.measureText("km").width;
+    }
+    while(fitWidth()>936&&S>120) S-=4;
+
+    var RH=88, blocks=[];
+    var KM=solo?96:0;
+    var full5=hasT&&rows.length===5;
+    var M=full5?280:rows.length<=1?440:rows.length<=3?380:300;
+    blocks.push({h:152+Math.round(S*0.78)+(solo?24+KM:0),k:"hero"});
+    if(hasT)blocks.push({h:M,k:"tier"});
+    if(rows.length)blocks.push({h:rows.length*RH,k:"rows"});
+    var GAP=full5?[0,64,56]:[0,72,64], TOPMIN=full5?372:330;
+    var tot=0;
+    blocks.forEach(function(b,i){ tot+=b.h; if(i)tot+=GAP[i]; });
+    var y=Math.max(TOPMIN,330+(1210-tot)/2);
+
+    function sh(on){
+      ctx.shadowColor=(on&&photo)?"rgba(0,0,0,.35)":"transparent";
+      ctx.shadowBlur=(on&&photo)?16:0;
+      ctx.shadowOffsetY=0;
+    }
+
+    if(logo)ctx.drawImage(logo,72,246,56*264.08/76,56);
+
+    ctx.textBaseline="alphabetic";
+    blocks.forEach(function(b,i){
+      if(i)y+=GAP[i];
+      if(b.k==="hero"){
+        sh(1);
+        ctx.textAlign="left"; ctx.fillStyle=C.fg; ctx.font="800 60px "+FK;
+        ctx.fillText(data.year+" 런말정산",72,y+56);
+        ctx.fillStyle=C.mut; ctx.font="600 36px "+FK;
+        ctx.fillText("총 거리",72,y+136);
+        var bl=y+152+Math.round(S*0.74);
+        ctx.fillStyle=C.lime; ctx.font="700 "+S+"px "+FN;
+        ctx.fillText(data.totalStr,72,bl);
+        var tw=ctx.measureText(data.totalStr).width;
+        ctx.fillStyle=C.fg;
+        if(solo){
+          ctx.font="700 96px "+FN;
+          ctx.fillText("km",72,bl+24+Math.round(S*0.04)+80);
+        } else {
+          ctx.font="700 "+Math.round(S*0.36)+"px "+FN;
+          ctx.fillText("km",72+tw+S*0.08,bl);
+        }
+        sh(0);
+      } else if(b.k==="tier"){
+        var t=data.tier;
+        var uiColor=wrapTierUiColor(t.name);
+        if(!photo){
+          var g=ctx.createRadialGradient(46+M/2,y+M/2,0,46+M/2,y+M/2,M*1.2);
+          g.addColorStop(0,uiColor+"38");
+          g.addColorStop(1,uiColor+"00");
+          ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+        }
+        if(medal){
+          ctx.save();
+          ctx.shadowColor="rgba(0,0,0,.45)"; ctx.shadowBlur=40; ctx.shadowOffsetY=24;
+          ctx.drawImage(medal,46,y,M,M);
+          ctx.restore();
+        }
+        var tx=46+M+38, ty=y+M/2;
+        sh(1);
+        ctx.textAlign="left";
+        ctx.fillStyle=photo?C.fg:uiColor;
+        var fs=84; ctx.font="900 "+fs+"px "+FK;
+        while(ctx.measureText(t.name).width>1008-tx&&fs>52){ fs-=4; ctx.font="900 "+fs+"px "+FK; }
+        ctx.fillText(t.name,tx,ty);
+        ctx.fillStyle=C.fg; ctx.font="700 44px "+FN;
+        ctx.fillText(t.score+"",tx,ty+64);
+        var sw=ctx.measureText(t.score+"").width;
+        ctx.font="600 34px "+FK;
+        ctx.fillText("점",tx+sw+6,ty+64);
+        ctx.fillStyle=C.mut; ctx.font="500 32px "+FK;
+        ctx.fillText(t.basis,tx,ty+112);
+        sh(0);
+      } else if(b.k==="rows"){
+        rows.forEach(function(r,j){
+          var ry=y+j*RH;
+          ctx.fillStyle=C.line; ctx.fillRect(72,ry,936,2);
+          sh(1);
+          ctx.textAlign="left"; ctx.fillStyle=C.mut; ctx.font="500 34px "+FK;
+          ctx.fillText(r[0],72,ry+58);
+          ctx.textAlign="right"; ctx.fillStyle=C.fg; ctx.font="700 48px "+FN;
+          ctx.fillText(r[1],1008,ry+60);
+          sh(0);
+        });
+        ctx.fillStyle=C.line; ctx.fillRect(72,y+rows.length*RH-2,936,2);
+      }
+      y+=b.h;
     });
+
+    ctx.textAlign="center"; ctx.fillStyle=C.foot; ctx.font="500 26px "+FK;
+    sh(1);
+    ctx.fillText("victorybeforefight.github.io/track-calculator",540,1804);
+    ctx.fillText("직접 입력한 기록이에요",540,1848);
+    sh(0);
 
     cv.style.display="block";
     cv.toBlob(function(blob){
@@ -979,40 +1002,104 @@ function wrapDraw(data){
       var fname="track-run-wrap-"+WRAP_YEAR+".png";
       try{ WRAP.pendingFile=new File([blob],fname,{type:"image/png"}); }catch(err){ WRAP.pendingFile=null; }
       var saveBtn=document.getElementById("w_save"), saveSub=document.getElementById("w_savesub");
-      if(saveBtn)saveBtn.hidden=false;
+      var canShareFiles=!!(WRAP.pendingFile&&navigator.share&&navigator.canShare&&navigator.canShare({files:[WRAP.pendingFile]}));
+      if(saveBtn){ saveBtn.hidden=false; saveBtn.textContent=canShareFiles?"카드 공유하기":"카드 저장하기"; }
       if(saveSub)saveSub.hidden=false;
+      WRAP.lastTotalStr=data.totalStr;
       gcWrapCardEvent();
     },"image/png");
   });
 }
 function wrapCalc(){
-  var total=num("w_total"), count=int("w_count"), longest=num("w_long");
+  wrapClearFieldErrors();
+  var total=num("w_total");
   var out=document.getElementById("w_out"), hint=document.getElementById("w_hint"),
       cv=document.getElementById("w_canvas"),
       saveBtn=document.getElementById("w_save"), saveSub=document.getElementById("w_savesub");
 
-  if(!(total>0)){
+  function hold(msg){
     WRAP.seq++;
     WRAP.pendingBlob=null; WRAP.pendingFile=null;
     if(cv)cv.style.display="none";
     if(saveBtn)saveBtn.hidden=true;
     if(saveSub)saveSub.hidden=true;
     if(out)out.classList.add("empty");
-    if(hint){hint.hidden=false; hint.textContent="총 거리를 넣으면 카드가 만들어져요"}
+    if(hint){hint.hidden=false; hint.textContent=msg;}
+  }
+
+  if(!(total>0)){
+    hold("총 거리를 넣으면 카드가 만들어져요");
     return;
   }
+
+  var errors=false;
+  if(total>20000){
+    wrapShowFieldError(["w_total"],"총 거리가 너무 커요. 20,000km 이하로 넣어 주세요.");
+    errors=true;
+  }
+  var count=int("w_count");
+  if(count>2000){
+    wrapShowFieldError(["w_count"],"횟수가 너무 많아요. 2,000회 이하로 넣어 주세요.");
+    errors=true;
+  }
+  var longest=num("w_long");
+  if(longest>0&&longest>total){
+    wrapShowFieldError(["w_long"],"가장 멀리 뛴 거리가 총 거리보다 클 수 없어요.");
+    errors=true;
+  }
+
+  var m5raw=val("w_5m").trim(), s5raw=val("w_5s").trim();
+  var entered5=(m5raw!==""||s5raw!=="");
+  var sec5=0;
+  if(entered5){
+    var s5=int("w_5s");
+    if(s5>=60){
+      wrapShowFieldError(["w_5m","w_5s"],"초는 0~59 사이로 넣어 주세요.");
+      errors=true;
+    } else {
+      sec5=int("w_5m")*60+s5;
+      if(sec5>0&&(sec5/5)<120){
+        wrapShowFieldError(["w_5m","w_5s"],"기록을 다시 확인해 주세요. 사람이 뛸 수 있는 기록보다 빨라요.");
+        errors=true;
+      }
+    }
+  }
+
+  var h10raw=val("w_10h").trim(), m10raw=val("w_10m").trim(), s10raw=val("w_10s").trim();
+  var entered10=(h10raw!==""||m10raw!==""||s10raw!=="");
+  var sec10=0;
+  if(entered10){
+    var hBlank10=h10raw==="";
+    var h10=int("w_10h"), m10=int("w_10m"), s10=int("w_10s");
+    var formatBad10=s10>=60||(!hBlank10&&m10>=60);
+    var rangeBad10=hBlank10&&m10>=300;
+    if(formatBad10||rangeBad10){
+      wrapShowFieldError(["w_10h","w_10m","w_10s"],rangeBad10?"기록을 다시 확인해 주세요.":"시, 분, 초 범위를 확인해 주세요.");
+      errors=true;
+    } else {
+      sec10=hBlank10?(m10*60+s10):(h10*3600+m10*60+s10);
+      if(sec10>0&&(sec10/10)<120){
+        wrapShowFieldError(["w_10h","w_10m","w_10s"],"기록을 다시 확인해 주세요. 사람이 뛸 수 있는 기록보다 빨라요.");
+        errors=true;
+      }
+    }
+  }
+
+  if(errors){
+    hold("입력값을 확인하면 카드가 만들어져요");
+    return;
+  }
+
   if(out)out.classList.remove("empty");
   if(hint)hint.hidden=true;
 
-  var tiles=[];
-  if(count>0) tiles.push({label:"달린 횟수", value:count+"회"});
-  if(longest>0) tiles.push({label:"가장 멀리 뛴 거리", value:wrapFmt(longest,2)+"km"});
-  if(count>0) tiles.push({label:"평균 거리", value:wrapFmt(total/count,1)+"km"});
-
-  var sec5=int("w_5m")*60+int("w_5s");
-  var sec10=int("w_10h")*3600+int("w_10m")*60+int("w_10s");
-  if(sec5>0) tiles.push({label:"5K 최고 기록", value:hms(sec5)+" · "+pace(sec5/5)+"/km"});
-  if(sec10>0) tiles.push({label:"10K 최고 기록", value:hms(sec10)+" · "+pace(sec10/10)+"/km"});
+  var rows=[];
+  if(count>0) rows.push(["달린 횟수",wrapFmtInt(count)+"회"]);
+  if(longest>0) rows.push(["가장 멀리 뛴 거리",wrapFmt(longest,1)+"km"]);
+  if(count>0) rows.push(["평균 거리",wrapFmt(total/count,1)+"km"]);
+  if(sec5>0) rows.push(["5K 최고 기록",hms(sec5)]);
+  if(sec10>0) rows.push(["10K 최고 기록",hms(sec10)]);
+  rows=rows.slice(0,5);
 
   var genderBtn=document.querySelector("#w_gender button[aria-checked=true]");
   var gender=genderBtn?genderBtn.getAttribute("data-v"):null;
@@ -1025,30 +1112,29 @@ function wrapCalc(){
     if(age>=10&&age<=99){
       var r5=sec5>0?computeTier(gender,5,birthYear,sec5,WRAP_YEAR):null;
       var r10=sec10>0?computeTier(gender,10,birthYear,sec10,WRAP_YEAR):null;
-      var best=null, bestDist=null, bestSec=null;
-      if(r5&&(!best||r5.score>best.score)){best=r5;bestDist=5;bestSec=sec5}
-      if(r10&&(!best||r10.score>best.score)){best=r10;bestDist=10;bestSec=sec10}
+      var best=null, bestDist=null;
+      if(r5&&(!best||r5.score>best.score)){best=r5;bestDist=5}
+      if(r10&&(!best||r10.score>best.score)){best=r10;bestDist=10}
       if(best){
-        var art=TIER_ART[tierBase(best.tier)];
-        var isCh=tierBase(best.tier)==="챌린저";
-        tier={
-          name:best.tier, score:best.score,
-          color:isCh?"#F1F3EE":art.ui,
-          who:(bestDist===5?"5km":"10km")+" "+hms(bestSec)+" · "+age+"세"
-        };
+        tier={name:best.tier,score:best.score,basis:(bestDist===5?"5km 기록 기준":"10km 기록 기준")};
       }
     }
   }
 
   wrapDraw({
+    year:WRAP_YEAR,
     totalStr:wrapFmt(total,1),
-    tiles:tiles,
+    rows:rows,
     tier:tier,
     medalFile:tier?medalFile(tier.name):null,
-    photo:WRAP.photoBitmap
+    photo:null
   });
 }
 function wrapScheduleUpdate(){
+  var saveBtn=document.getElementById("w_save"), saveSub=document.getElementById("w_savesub");
+  if(saveBtn)saveBtn.hidden=true;
+  if(saveSub)saveSub.hidden=true;
+  WRAP.pendingBlob=null; WRAP.pendingFile=null;
   if(WRAP.timer)clearTimeout(WRAP.timer);
   WRAP.timer=setTimeout(function(){WRAP.timer=null;wrapCalc()},350);
 }
@@ -1062,8 +1148,7 @@ function wrapDownloadBlob(blob,filename){
 function wrapSaveCard(){
   var file=WRAP.pendingFile, blob=WRAP.pendingBlob;
   if(!blob)return;
-  var shareUrl=location.origin+location.pathname+"#wrap";
-  var shareText=WRAP_YEAR+"년 런말정산\n"+shareUrl;
+  var shareText=WRAP_YEAR+"년에 "+(WRAP.lastTotalStr||"")+"km 달렸어요\n내 런말정산 만들기 "+WRAP_SHARE_URL;
   if(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
     navigator.share({files:[file],title:"런말정산",text:shareText}).then(function(){
       gcWrapShareEvent();
@@ -1081,11 +1166,11 @@ function wrapSaveCard(){
 /* ---------- shell ---------- */
 var TABS=[
   {id:"tier",  label:"내 티어",  panel:tierPanel,  calc:tierCalc},
+  {id:"wrap",  label:"런말정산", panel:wrapPanel,  calc:wrapCalc},
   {id:"pace",  label:"페이스",   panel:pacePanel,  calc:paceCalc},
   {id:"split", label:"완주 시간", panel:splitPanel, calc:splitCalc},
   {id:"eq",    label:"기록 환산", panel:eqPanel,    calc:eqCalc},
-  {id:"tm",    label:"트레드밀", panel:tmPanel,    calc:tmCalc},
-  {id:"wrap",  label:"런말정산", panel:wrapPanel,  calc:wrapCalc}
+  {id:"tm",    label:"트레드밀", panel:tmPanel,    calc:tmCalc}
 ];
 var cur=0;
 
@@ -1099,6 +1184,8 @@ function render(i){
   document.getElementById("tabs").innerHTML=TABS.map(function(t,k){
     return '<button type="button" role="tab" aria-selected="'+(k===i)+'" data-tab="'+k+'">'+t.label+'</button>'
   }).join("");
+  var activeTabBtn=document.querySelector('#tabs [aria-selected="true"]');
+  if(activeTabBtn)activeTabBtn.scrollIntoView({block:"nearest",inline:"nearest"});
   document.getElementById("panels").innerHTML=TABS[i].panel();
   TABS[i].calc();
   history.replaceState(null,"","#"+TABS[i].id);
@@ -1130,11 +1217,6 @@ document.addEventListener("click",function(e){
   var ws=e.target.closest("#w_save");
   if(ws){
     wrapSaveCard();
-    return;
-  }
-  var wpc=e.target.closest("#w_photo_clear");
-  if(wpc){
-    wrapClearPhoto();
     return;
   }
   var tc=e.target.closest("#ti_copy");
@@ -1210,7 +1292,6 @@ document.addEventListener("input",function(){
   else {TABS[cur].calc()}
 });
 document.addEventListener("change",function(e){
-  if(e.target&&e.target.id==="w_photo"){ wrapHandlePhotoChange(e.target.files&&e.target.files[0]); return; }
   if(TABS[cur].id==="tier"){tierScheduleUpdate()}
   else if(TABS[cur].id==="wrap"){wrapScheduleUpdate()}
   else {TABS[cur].calc()}
