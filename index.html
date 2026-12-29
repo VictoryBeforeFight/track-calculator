@@ -222,7 +222,7 @@ function gcIsLiveHost(){
   return location.hostname==="victorybeforefight.github.io"||window.__GC_TEST_LIVE__===true;
 }
 var GC_ON=!!GC_CODE&&gcIsLiveHost();
-var GC={ready:false,queue:[],visited:false,seenTabs:{},seenResult:false,seenWrapSave:false};
+var GC={ready:false,queue:[],visited:false,seenTabs:{},seenResult:false,seenWrapCard:false};
 function gcFlush(){
   if(!GC.ready)return;
   while(GC.queue.length){
@@ -280,11 +280,12 @@ function gcTierResultEvent(){
   gcSend({path:"tier-result",event:true});
 }
 function gcPreregEvent(where){ gcSend({path:"click-prereg",title:where,event:true}); }
-function gcWrapSaveEvent(){
-  if(GC.seenWrapSave)return;
-  GC.seenWrapSave=true;
-  gcSend({path:"wrap-save",event:true});
+function gcWrapCardEvent(){
+  if(GC.seenWrapCard)return;
+  GC.seenWrapCard=true;
+  gcSend({path:"wrap-card",event:true});
 }
+function gcWrapShareEvent(){ gcSend({path:"wrap-share",event:true}); }
 
 /* ---------- helpers ---------- */
 function p2(n){return (n<10?"0":"")+n}
@@ -792,16 +793,16 @@ function wrapFmt(n,maxDec){
   if(s.indexOf(".")>=0) s=s.replace(/0+$/,"").replace(/\.$/,"");
   return s;
 }
+var WRAP_YEAR=2026;
+var WRAP_SAFE_TOP=250, WRAP_SAFE_BOTTOM=1580, WRAP_PAD_X=72, WRAP_GAP=28;
 function wrapPanel(){
-  var y=new Date().getFullYear();
   return '<div class="panel">'+
-  '<h2>런말정산</h2><p class="hint">올해 달린 기록을 넣으면 공유용 카드를 만들어요.</p>'+
-  '<div class="field"><label for="w_year">연도</label><input class="year" id="w_year" inputmode="numeric" maxlength="4" value="'+y+'"></div>'+
+  '<h2>런말정산</h2><p class="hint">'+WRAP_YEAR+'년 달린 기록을 넣으면 공유용 카드를 만들어요. 총 거리만 넣어도 카드가 나와요.</p>'+
+  '<div class="field"><label for="w_total">'+WRAP_YEAR+'년 총 거리 (km)</label><input id="w_total" type="number" step="0.1" min="0" inputmode="decimal" placeholder="예: 520"></div>'+
   '<div class="two">'+
-    '<div class="field"><label for="w_total">올해 총 거리 (km)</label><input id="w_total" type="number" step="0.1" min="0" inputmode="decimal" placeholder="예: 520"></div>'+
-    '<div class="field"><label for="w_count">달린 횟수</label><input id="w_count" type="number" step="1" min="0" inputmode="numeric" placeholder="예: 120"></div>'+
+    '<div class="field"><label for="w_count">달린 횟수 (선택)</label><input id="w_count" type="number" step="1" min="0" inputmode="numeric" placeholder="예: 120"></div>'+
+    '<div class="field"><label for="w_long">가장 멀리 뛴 거리 (선택, km)</label><input id="w_long" type="number" step="0.01" min="0" inputmode="decimal" placeholder="예: 42.2"></div>'+
   '</div>'+
-  '<div class="field"><label for="w_long">가장 멀리 뛴 거리 (km)</label><input id="w_long" type="number" step="0.01" min="0" inputmode="decimal" placeholder="예: 42.2"></div>'+
   '<div class="field"><span class="lab">5K 최고 기록 (선택)</span><div class="hms">'+
     '<input id="w_5m" inputmode="numeric" placeholder="00" aria-label="분"><em>분</em>'+
     '<input id="w_5s" inputmode="numeric" placeholder="00" aria-label="초"><em>초</em>'+
@@ -816,112 +817,197 @@ function wrapPanel(){
     '<button type="button" role="radio" aria-checked="false" tabindex="0" data-v="f">여성</button>'+
   '</div></div>'+
   '<div class="field"><label class="lab" for="w_birth">출생 연도 (선택)</label><input class="year" id="w_birth" inputmode="numeric" maxlength="4" placeholder="예: 1996"></div>'+
+  '<div class="field"><span class="lab" id="w_lab_photo">배경 사진 (선택)</span>'+
+    '<label class="copy" for="w_photo" style="display:flex;align-items:center;justify-content:center;min-height:44px"><span id="w_photo_label">사진 선택하기</span></label>'+
+    '<input type="file" accept="image/*" id="w_photo" aria-labelledby="w_lab_photo" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0">'+
+    '<button type="button" class="copy" id="w_photo_clear" style="margin-top:8px" hidden>사진 빼기</button>'+
+  '</div>'+
   '<div class="out empty" id="w_out">'+
     '<canvas id="w_canvas" width="1080" height="1920" style="width:100%;max-width:340px;height:auto;border-radius:16px;display:none;margin:0 auto"></canvas>'+
-    '<p class="et" id="w_hint">네 가지를 넣으면 카드가 만들어져요</p>'+
-    '<ol class="todo" id="w_todo"></ol>'+
+    '<p class="et" id="w_hint">총 거리를 넣으면 카드가 만들어져요</p>'+
   '</div>'+
   '<button class="pre" id="w_save" type="button" style="width:100%" hidden>카드 저장하기</button>'+
   '<p class="pre-sub" id="w_savesub" hidden>휴대폰에서는 공유 시트가 열려요. 안 되면 자동으로 다운로드돼요.</p>'+
-  '<p class="note priv">넣은 숫자는 카드 이미지를 만드는 데만 써요. 저장하거나 어디로 보내지 않아요.</p>'+
+  '<p class="note priv">넣은 숫자와 사진은 이 기기 안에서만 카드를 만드는 데 써요. 저장하거나 어디로 보내지 않아요.</p>'+
   '</div>';
 }
-var WRAP={seq:0};
+var WRAP={seq:0,photoSeq:0,photoBitmap:null,timer:null,pendingBlob:null,pendingFile:null};
+function wrapUpdatePhotoUi(){
+  var lbl=document.getElementById("w_photo_label");
+  var clr=document.getElementById("w_photo_clear");
+  var has=!!WRAP.photoBitmap;
+  if(lbl)lbl.textContent=has?"다른 사진 선택하기":"사진 선택하기";
+  if(clr)clr.hidden=!has;
+}
+function wrapDecodePhoto(file){
+  if(typeof createImageBitmap!=="function")return Promise.reject(new Error("no createImageBitmap"));
+  return createImageBitmap(file,{imageOrientation:"from-image"}).then(function(full){
+    var maxDim=2200;
+    var scale=Math.min(1,maxDim/Math.max(full.width,full.height));
+    if(scale<1){
+      var rw=Math.max(1,Math.round(full.width*scale)), rh=Math.max(1,Math.round(full.height*scale));
+      return createImageBitmap(full,{resizeWidth:rw,resizeHeight:rh,resizeQuality:"high"}).then(function(resized){
+        full.close();
+        return resized;
+      });
+    }
+    return full;
+  });
+}
+function wrapHandlePhotoChange(file){
+  if(!file)return;
+  var mySeq=++WRAP.photoSeq;
+  wrapDecodePhoto(file).then(function(bitmap){
+    if(mySeq!==WRAP.photoSeq)return;
+    if(WRAP.photoBitmap&&WRAP.photoBitmap.close)WRAP.photoBitmap.close();
+    WRAP.photoBitmap=bitmap;
+    wrapUpdatePhotoUi();
+    wrapCalc();
+  }).catch(function(err){});
+}
+function wrapClearPhoto(){
+  if(WRAP.photoBitmap&&WRAP.photoBitmap.close)WRAP.photoBitmap.close();
+  WRAP.photoBitmap=null;
+  WRAP.photoSeq++;
+  var fi=document.getElementById("w_photo"); if(fi)fi.value="";
+  wrapUpdatePhotoUi();
+  wrapCalc();
+}
+function wrapDrawCover(ctx,img,W,H){
+  var iw=img.width, ih=img.height, ir=iw/ih, cr=W/H, sw,sh,sx,sy;
+  if(ir>cr){ sh=ih; sw=ih*cr; sx=(iw-sw)/2; sy=0; }
+  else { sw=iw; sh=iw/cr; sx=0; sy=(ih-sh)/2; }
+  ctx.drawImage(img,sx,sy,sw,sh,0,0,W,H);
+}
+function wrapPanelRect(ctx,x,y,w,h,r){
+  ctx.fillStyle="rgba(25,28,33,0.92)";
+  wrapRoundRect(ctx,x,y,w,h,r); ctx.fill();
+}
+function wrapDrawHeader(ctx,logo,x,y,w,h){
+  wrapPanelRect(ctx,x,y,w,h,22);
+  if(logo){ var lh=44, lw=lh*(264.08/76); ctx.drawImage(logo,x+28,y+(h-lh)/2,lw,lh); }
+  ctx.fillStyle="#9298A0"; ctx.font="700 26px 'Pretendard Variable'";
+  ctx.textAlign="right"; ctx.textBaseline="middle";
+  ctx.fillText(WRAP_YEAR+" 런말정산",x+w-28,y+h/2);
+  ctx.textAlign="left"; ctx.textBaseline="alphabetic";
+}
+function wrapDrawHero(ctx,totalStr,x,y,w,h){
+  wrapPanelRect(ctx,x,y,w,h,22);
+  ctx.fillStyle="#9298A0"; ctx.font="500 28px 'Pretendard Variable'";
+  ctx.fillText(WRAP_YEAR+"년 총 거리",x+30,y+58);
+  ctx.fillStyle="#C6FF00"; ctx.font="700 128px 'Space Grotesk'";
+  ctx.fillText(totalStr,x+28,y+172);
+  var tw=ctx.measureText(totalStr).width;
+  ctx.fillStyle="#F1F3EE"; ctx.font="700 40px 'Space Grotesk'";
+  ctx.fillText("km",x+28+tw+14,y+172);
+}
+function wrapDrawTiles(ctx,tiles,x,y,w){
+  var gw=(w-20)/2, gh=148, gap=20;
+  tiles.forEach(function(t,i){
+    var col=i%2, row=Math.floor(i/2);
+    var tx=x+col*(gw+gap), ty=y+row*(gh+gap);
+    wrapPanelRect(ctx,tx,ty,gw,gh,18);
+    ctx.fillStyle="#9298A0"; ctx.font="500 24px 'Pretendard Variable'";
+    ctx.fillText(t.label,tx+24,ty+40);
+    ctx.fillStyle="#F1F3EE"; ctx.font="700 42px 'Space Grotesk'";
+    ctx.fillText(t.value,tx+24,ty+104);
+  });
+}
+function wrapDrawTier(ctx,medal,tier,x,y,w,h){
+  wrapPanelRect(ctx,x,y,w,h,22);
+  var cx=x+w/2;
+  if(medal){ ctx.drawImage(medal,cx-46,y+18,92,92); }
+  ctx.textAlign="center";
+  ctx.fillStyle=tier.color; ctx.font="900 38px 'Pretendard Variable'";
+  ctx.fillText(tier.name,cx,y+18+92+42);
+  ctx.fillStyle="#9298A0"; ctx.font="500 24px 'Pretendard Variable'";
+  ctx.fillText(tier.score+"점 · "+tier.who,cx,y+18+92+76);
+  ctx.textAlign="left";
+}
+function wrapDrawFooter(ctx,x,y,w,h){
+  wrapPanelRect(ctx,x,y,w,h,20);
+  var cx=x+w/2;
+  ctx.textAlign="center";
+  ctx.fillStyle="#9298A0"; ctx.font="500 24px 'Pretendard Variable'";
+  ctx.fillText("victorybeforefight.github.io/track-calculator",cx,y+34);
+  ctx.fillStyle="#6B7179"; ctx.font="500 22px 'Pretendard Variable'";
+  ctx.fillText("직접 입력한 기록이에요",cx,y+62);
+  ctx.textAlign="left";
+}
+function wrapBuildLayout(data){
+  var blocks=[{type:"header",height:96},{type:"hero",height:196}];
+  if(data.tiles.length){
+    var rows=Math.ceil(data.tiles.length/2);
+    blocks.push({type:"tiles",tiles:data.tiles,height:rows*148+(rows-1)*20});
+  }
+  if(data.tier) blocks.push({type:"tier",height:220});
+  blocks.push({type:"footer",height:80});
+  var total=0;
+  blocks.forEach(function(b,i){ total+=b.height; if(i<blocks.length-1) total+=WRAP_GAP; });
+  return {blocks:blocks,totalHeight:total};
+}
 function wrapDraw(data){
   var mySeq=++WRAP.seq;
   var cv=document.getElementById("w_canvas");
   if(!cv)return;
   var ctx=cv.getContext("2d");
   var W=1080,H=1920;
+  var layout=wrapBuildLayout(data);
   var fontsReady=(document.fonts&&document.fonts.ready)?document.fonts.ready:Promise.resolve();
   Promise.all([wrapLoadLogo(),fontsReady,wrapLoadMedal(data.medalFile)]).then(function(res){
     if(mySeq!==WRAP.seq)return;
     var logo=res[0], medal=res[2];
     ctx.clearRect(0,0,W,H);
-    ctx.fillStyle="#101216"; ctx.fillRect(0,0,W,H);
+    if(data.photo){ wrapDrawCover(ctx,data.photo,W,H); }
+    else { ctx.fillStyle="#101216"; ctx.fillRect(0,0,W,H); }
 
-    if(logo){ var lh=56, lw=lh*(264.08/76); ctx.drawImage(logo,72,88,lw,lh); }
-    ctx.fillStyle="#9298A0"; ctx.font="700 30px 'Pretendard Variable'"; ctx.textAlign="right"; ctx.textBaseline="middle";
-    ctx.fillText(data.year+" 런말정산",1008,116);
-    ctx.textAlign="left"; ctx.textBaseline="alphabetic";
-
-    ctx.fillStyle="#9298A0"; ctx.font="500 34px 'Pretendard Variable'";
-    ctx.fillText(data.year+"년 총 거리",72,300);
-    ctx.fillStyle="#C6FF00"; ctx.font="700 176px 'Space Grotesk'";
-    ctx.fillText(data.totalStr,72,470);
-    var totalW=ctx.measureText(data.totalStr).width;
-    ctx.fillStyle="#F1F3EE"; ctx.font="700 48px 'Space Grotesk'";
-    ctx.fillText("km",72+totalW+16,470);
-
-    var tiles=data.tiles, gx=72, gw=(1080-72*2-24)/2, gh=176, gy=560, gap=24;
-    tiles.forEach(function(t,i){
-      var col=i%2, row=Math.floor(i/2);
-      var x=gx+col*(gw+gap), y=gy+row*(gh+gap);
-      ctx.fillStyle="#191C21"; wrapRoundRect(ctx,x,y,gw,gh,24); ctx.fill();
-      ctx.fillStyle="#9298A0"; ctx.font="500 28px 'Pretendard Variable'";
-      ctx.fillText(t.label,x+28,y+56);
-      ctx.fillStyle="#F1F3EE"; ctx.font="700 50px 'Space Grotesk'";
-      ctx.fillText(t.value,x+28,y+128);
+    var y=WRAP_SAFE_TOP+Math.max(36,(WRAP_SAFE_BOTTOM-WRAP_SAFE_TOP-layout.totalHeight)/2);
+    layout.blocks.forEach(function(b){
+      if(b.type==="header") wrapDrawHeader(ctx,logo,WRAP_PAD_X,y,1080-WRAP_PAD_X*2,b.height);
+      else if(b.type==="hero") wrapDrawHero(ctx,data.totalStr,WRAP_PAD_X,y,1080-WRAP_PAD_X*2,b.height);
+      else if(b.type==="tiles") wrapDrawTiles(ctx,b.tiles,WRAP_PAD_X,y,1080-WRAP_PAD_X*2);
+      else if(b.type==="tier") wrapDrawTier(ctx,medal,data.tier,WRAP_PAD_X,y,1080-WRAP_PAD_X*2,b.height);
+      else if(b.type==="footer") wrapDrawFooter(ctx,WRAP_PAD_X,y,1080-WRAP_PAD_X*2,b.height);
+      y+=b.height+WRAP_GAP;
     });
-    var rows=Math.ceil(tiles.length/2);
-    var afterGrid=gy+rows*gh+(rows-1)*gap;
-
-    if(data.tier){
-      var ty=afterGrid+56, cx=540;
-      if(medal){ ctx.drawImage(medal,cx-74,ty,148,148); }
-      ctx.textAlign="center";
-      ctx.fillStyle=data.tier.color; ctx.font="900 54px 'Pretendard Variable'";
-      ctx.fillText(data.tier.name,cx,ty+148+56);
-      ctx.fillStyle="#9298A0"; ctx.font="500 28px 'Pretendard Variable'";
-      ctx.fillText(data.tier.score+"점 · "+data.tier.who,cx,ty+148+96);
-      ctx.textAlign="left";
-    }
-
-    ctx.textAlign="center";
-    ctx.fillStyle="#6B7179"; ctx.font="500 26px 'Pretendard Variable'";
-    ctx.fillText("victorybeforefight.github.io/track-calculator",540,H-116);
-    ctx.fillText("직접 입력한 기록이에요",540,H-72);
-    ctx.textAlign="left";
 
     cv.style.display="block";
-    var saveBtn=document.getElementById("w_save"), saveSub=document.getElementById("w_savesub");
-    if(saveBtn)saveBtn.hidden=false;
-    if(saveSub)saveSub.hidden=false;
+    cv.toBlob(function(blob){
+      if(mySeq!==WRAP.seq)return;
+      if(!blob){ WRAP.pendingBlob=null; WRAP.pendingFile=null; return; }
+      WRAP.pendingBlob=blob;
+      var fname="track-run-wrap-"+WRAP_YEAR+".png";
+      try{ WRAP.pendingFile=new File([blob],fname,{type:"image/png"}); }catch(err){ WRAP.pendingFile=null; }
+      var saveBtn=document.getElementById("w_save"), saveSub=document.getElementById("w_savesub");
+      if(saveBtn)saveBtn.hidden=false;
+      if(saveSub)saveSub.hidden=false;
+      gcWrapCardEvent();
+    },"image/png");
   });
 }
 function wrapCalc(){
-  var yearRaw=val("w_year").trim();
-  var year=parseInt(yearRaw,10)||new Date().getFullYear();
   var total=num("w_total"), count=int("w_count"), longest=num("w_long");
-
-  var missing=[];
-  if(!(total>0))missing.push("총 거리");
-  if(!(count>0))missing.push("달린 횟수");
-  if(!(longest>0))missing.push("가장 멀리 뛴 거리");
-
   var out=document.getElementById("w_out"), hint=document.getElementById("w_hint"),
-      todo=document.getElementById("w_todo"), cv=document.getElementById("w_canvas"),
+      cv=document.getElementById("w_canvas"),
       saveBtn=document.getElementById("w_save"), saveSub=document.getElementById("w_savesub");
 
-  if(missing.length){
+  if(!(total>0)){
     WRAP.seq++;
+    WRAP.pendingBlob=null; WRAP.pendingFile=null;
     if(cv)cv.style.display="none";
     if(saveBtn)saveBtn.hidden=true;
     if(saveSub)saveSub.hidden=true;
     if(out)out.classList.add("empty");
-    if(hint)hint.textContent="네 가지를 넣으면 카드가 만들어져요";
-    if(todo)todo.innerHTML=missing.map(function(x){return "<li>"+x+"</li>"}).join("");
+    if(hint){hint.hidden=false; hint.textContent="총 거리를 넣으면 카드가 만들어져요"}
     return;
   }
   if(out)out.classList.remove("empty");
-  if(hint)hint.textContent="";
-  if(todo)todo.innerHTML="";
+  if(hint)hint.hidden=true;
 
-  var tiles=[
-    {label:"달린 횟수", value:count+"회"},
-    {label:"가장 멀리 뛴 거리", value:wrapFmt(longest,2)+"km"},
-    {label:"평균 거리", value:wrapFmt(total/count,1)+"km"}
-  ];
+  var tiles=[];
+  if(count>0) tiles.push({label:"달린 횟수", value:count+"회"});
+  if(longest>0) tiles.push({label:"가장 멀리 뛴 거리", value:wrapFmt(longest,2)+"km"});
+  if(count>0) tiles.push({label:"평균 거리", value:wrapFmt(total/count,1)+"km"});
 
   var sec5=int("w_5m")*60+int("w_5s");
   var sec10=int("w_10h")*3600+int("w_10m")*60+int("w_10s");
@@ -934,11 +1020,11 @@ function wrapCalc(){
   var birthYear=/^[0-9]{4}$/.test(birthRaw)?parseInt(birthRaw,10):null;
 
   var tier=null;
-  if(gender&&birthYear){
-    var age=year-birthYear;
+  if(gender&&birthYear&&(sec5>0||sec10>0)){
+    var age=WRAP_YEAR-birthYear;
     if(age>=10&&age<=99){
-      var r5=sec5>0?computeTier(gender,5,birthYear,sec5,year):null;
-      var r10=sec10>0?computeTier(gender,10,birthYear,sec10,year):null;
+      var r5=sec5>0?computeTier(gender,5,birthYear,sec5,WRAP_YEAR):null;
+      var r10=sec10>0?computeTier(gender,10,birthYear,sec10,WRAP_YEAR):null;
       var best=null, bestDist=null, bestSec=null;
       if(r5&&(!best||r5.score>best.score)){best=r5;bestDist=5;bestSec=sec5}
       if(r10&&(!best||r10.score>best.score)){best=r10;bestDist=10;bestSec=sec10}
@@ -955,12 +1041,16 @@ function wrapCalc(){
   }
 
   wrapDraw({
-    year:year,
     totalStr:wrapFmt(total,1),
     tiles:tiles,
     tier:tier,
-    medalFile:tier?medalFile(tier.name):null
+    medalFile:tier?medalFile(tier.name):null,
+    photo:WRAP.photoBitmap
   });
+}
+function wrapScheduleUpdate(){
+  if(WRAP.timer)clearTimeout(WRAP.timer);
+  WRAP.timer=setTimeout(function(){WRAP.timer=null;wrapCalc()},350);
 }
 function wrapDownloadBlob(blob,filename){
   var url=URL.createObjectURL(blob);
@@ -970,30 +1060,22 @@ function wrapDownloadBlob(blob,filename){
   setTimeout(function(){URL.revokeObjectURL(url)},4000);
 }
 function wrapSaveCard(){
-  var cv=document.getElementById("w_canvas");
-  if(!cv||cv.style.display==="none")return;
-  var btn=document.getElementById("w_save");
-  var label=btn?btn.textContent:"";
-  if(btn){btn.disabled=true;btn.textContent="만드는 중..."}
-  cv.toBlob(function(blob){
-    if(btn){btn.disabled=false;btn.textContent=label}
-    if(!blob)return;
-    var filename="track-run-wrap-"+(val("w_year")||new Date().getFullYear())+".png";
-    var file=null;
-    try{ file=new File([blob],filename,{type:"image/png"}); }catch(err){}
-    if(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
-      navigator.share({files:[file],title:"런말정산"}).then(function(){
-        gcWrapSaveEvent();
-      }).catch(function(err){
-        if(err&&err.name==="AbortError")return;
-        wrapDownloadBlob(blob,filename);
-        gcWrapSaveEvent();
-      });
-      return;
-    }
-    wrapDownloadBlob(blob,filename);
-    gcWrapSaveEvent();
-  },"image/png");
+  var file=WRAP.pendingFile, blob=WRAP.pendingBlob;
+  if(!blob)return;
+  var shareUrl=location.origin+location.pathname+"#wrap";
+  var shareText=WRAP_YEAR+"년 런말정산\n"+shareUrl;
+  if(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file],title:"런말정산",text:shareText}).then(function(){
+      gcWrapShareEvent();
+    }).catch(function(err){
+      if(err&&err.name==="AbortError")return;
+      wrapDownloadBlob(blob,file.name);
+      gcWrapShareEvent();
+    });
+    return;
+  }
+  wrapDownloadBlob(blob,(file&&file.name)||("track-run-wrap-"+WRAP_YEAR+".png"));
+  gcWrapShareEvent();
 }
 
 /* ---------- shell ---------- */
@@ -1042,12 +1124,17 @@ document.addEventListener("click",function(e){
     var already=wseg.getAttribute("aria-checked")==="true";
     wseg.parentElement.querySelectorAll("button").forEach(function(b){b.setAttribute("aria-checked","false")});
     if(!already)wseg.setAttribute("aria-checked","true");
-    wrapCalc();
+    wrapScheduleUpdate();
     return;
   }
   var ws=e.target.closest("#w_save");
   if(ws){
     wrapSaveCard();
+    return;
+  }
+  var wpc=e.target.closest("#w_photo_clear");
+  if(wpc){
+    wrapClearPhoto();
     return;
   }
   var tc=e.target.closest("#ti_copy");
@@ -1115,13 +1202,18 @@ document.addEventListener("keydown",function(e){
   var next=btns[(idx+dir+btns.length)%btns.length];
   segSetChecked(group,next);
   next.focus();
-  if(group.id==="w_gender"){ wrapCalc(); } else { tierScheduleUpdate(); }
+  if(group.id==="w_gender"){ wrapScheduleUpdate(); } else { tierScheduleUpdate(); }
 });
 document.addEventListener("input",function(){
-  if(TABS[cur].id==="tier"){tierScheduleUpdate()} else {TABS[cur].calc()}
+  if(TABS[cur].id==="tier"){tierScheduleUpdate()}
+  else if(TABS[cur].id==="wrap"){wrapScheduleUpdate()}
+  else {TABS[cur].calc()}
 });
-document.addEventListener("change",function(){
-  if(TABS[cur].id==="tier"){tierScheduleUpdate()} else {TABS[cur].calc()}
+document.addEventListener("change",function(e){
+  if(e.target&&e.target.id==="w_photo"){ wrapHandlePhotoChange(e.target.files&&e.target.files[0]); return; }
+  if(TABS[cur].id==="tier"){tierScheduleUpdate()}
+  else if(TABS[cur].id==="wrap"){wrapScheduleUpdate()}
+  else {TABS[cur].calc()}
 });
 gcHandleToggle();
 gcInit();
