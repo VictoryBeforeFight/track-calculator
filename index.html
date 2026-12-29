@@ -836,7 +836,18 @@ function wrapPanel(){
   '<p class="note priv">넣은 숫자와 사진은 이 기기 안에서만 카드를 만드는 데 써요. 저장하거나 어디로 보내지 않아요.</p>'+
   '</div>';
 }
-var WRAP={seq:0,photoSeq:0,photoBitmap:null,timer:null,pendingBlob:null,pendingFile:null,lastTotalStr:""};
+var WRAP={seq:0,photoSeq:0,photoBitmap:null,timer:null,pendingBlob:null,pendingFile:null,lastTotalStr:"",lastInputKey:null};
+function wrapInputKey(){
+  var gBtn=document.querySelector("#w_gender button[aria-checked=true]");
+  return [
+    val("w_total"),val("w_count"),val("w_long"),
+    val("w_5m"),val("w_5s"),
+    val("w_10h"),val("w_10m"),val("w_10s"),
+    gBtn?gBtn.getAttribute("data-v"):"",
+    val("w_birth"),
+    WRAP.photoBitmap?("photo:"+WRAP.photoSeq):"nophoto"
+  ].join("|");
+}
 function wrapUpdatePhotoUi(){
   var lbl=document.getElementById("w_photo_label");
   var clr=document.getElementById("w_photo_clear");
@@ -1075,6 +1086,7 @@ function wrapDraw(data){
   });
 }
 function wrapCalc(){
+  WRAP.lastInputKey=wrapInputKey();
   wrapClearFieldErrors();
   wrapUpdatePhotoUi();
   var total=num("w_total");
@@ -1092,7 +1104,7 @@ function wrapCalc(){
     if(hint){hint.hidden=false; hint.textContent=msg;}
   }
 
-  if(!(total>0)){
+  if(!(total>=0.1)){
     hold("총 거리를 넣으면 카드가 만들어져요");
     return;
   }
@@ -1196,6 +1208,7 @@ function wrapCalc(){
   });
 }
 function wrapScheduleUpdate(){
+  if(wrapInputKey()===WRAP.lastInputKey)return;
   var saveBtn=document.getElementById("w_save"), saveSub=document.getElementById("w_savesub");
   if(saveBtn)saveBtn.hidden=true;
   if(saveSub)saveSub.hidden=true;
